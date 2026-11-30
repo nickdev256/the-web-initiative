@@ -5981,3 +5981,15 @@
 .donate-page .donate-bank-open:hover {
   background: #10243e;
 }
+
+/* Only one payment choice (card payments switched off): one full-width
+   card with the icon beside the name */
+.donate-page .donate-methods-grid.is-single {
+  grid-template-columns: 1fr;
+}
+
+.donate-page .donate-methods-grid.is-single .donate-method {
+  grid-auto-flow: column;
+  justify-content: center;
+  min-height: 64px;
+}

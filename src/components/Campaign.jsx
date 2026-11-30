@@ -326,7 +326,7 @@ function Campaign({ variant = 'full', onGive }) {
 
             <p className="campaign-secure">
               <Lock size={14} aria-hidden="true" />
-              Secure card checkout, or give by bank transfer
+              Give securely by bank transfer
             </p>
           </div>
         </article>

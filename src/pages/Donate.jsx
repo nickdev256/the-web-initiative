@@ -231,6 +231,11 @@ const amountOptions = [
 
 // --------------------------------------------------
 
+// Visa / Mastercard is switched off until the card payment provider's
+// APIs are ready. Set this to true to bring the card option (and the
+// wording that mentions it) back everywhere on the page.
+const CARD_PAYMENTS_ENABLED = false;
+
 const paymentMethods = [
   {
     id: 'bank-transfer',
@@ -240,7 +245,7 @@ const paymentMethods = [
     id: 'card',
     name: 'Visa / Mastercard',
   },
-];
+].filter((item) => CARD_PAYMENTS_ENABLED || item.id !== 'card');
 
 // --------------------------------------------------
 
@@ -322,7 +327,9 @@ const givingSteps = [
 
     title: 'Pay your way',
 
-    text: 'Enter your donor details and complete your gift using Visa, Mastercard or Bank Transfer.',
+    text: CARD_PAYMENTS_ENABLED
+      ? 'Enter your donor details and complete your gift using Visa, Mastercard or Bank Transfer.'
+      : 'Enter your donor details and complete your gift by Bank Transfer.',
 
   },
 
@@ -350,9 +357,9 @@ const faqs = [
 
     question: 'How do I pay?',
 
-    answer:
-
-      'Choose your gift, enter your donor details and select Visa or Mastercard, or choose Bank Transfer. Card payments are completed through the secure hosted checkout provided by our payment partner.',
+    answer: CARD_PAYMENTS_ENABLED
+      ? 'Choose your gift, enter your donor details and select Visa or Mastercard, or choose Bank Transfer. Card payments are completed through the secure hosted checkout provided by our payment partner.'
+      : 'Choose your gift, enter your donor details and choose Bank Transfer to see our Equity Bank account details.',
 
   },
 
@@ -360,9 +367,9 @@ const faqs = [
 
     question: 'Which payment methods are available?',
 
-    answer:
-
-      'You can select Visa or Mastercard, or make a bank transfer to our Equity Bank account.',
+    answer: CARD_PAYMENTS_ENABLED
+      ? 'You can select Visa or Mastercard, or make a bank transfer to our Equity Bank account.'
+      : 'You can make a bank transfer to our Equity Bank account.',
 
   },
 
@@ -488,9 +495,12 @@ export default function Donate() {
   // Phone country code starts on the United States (+1)
   const [phoneCountry, setPhoneCountry] = useState('US');
 
-  // Nothing chosen until the donor picks Bank Transfer or Visa / Mastercard;
-  // the bank details open from the button under the payment choices
-  const [paymentMethod, setPaymentMethod] = useState('');
+  // With card payments on, nothing is chosen until the donor picks Bank
+  // Transfer or Visa / Mastercard. With Bank Transfer the only option, it
+  // starts chosen. The bank details open from the button under the choices.
+  const [paymentMethod, setPaymentMethod] = useState(
+    CARD_PAYMENTS_ENABLED ? '' : 'bank-transfer'
+  );
 
   const [error, setError] = useState('');
 
@@ -1863,7 +1873,7 @@ Please send me your official payment details.`
 
                       <legend>Payment method</legend>
 
-                      <div className="donate-methods-grid">
+                      <div className={`donate-methods-grid${paymentMethods.length === 1 ? ' is-single' : ''}`}>
 
                         {paymentMethods.map((item) => (
 
@@ -2492,7 +2502,9 @@ Please send me your official payment details.`
 
                   <LockKeyhole size={16} aria-hidden="true" />
 
-                  Visa, Mastercard and Bank Transfer options are available.
+                  {CARD_PAYMENTS_ENABLED
+                    ? 'Visa, Mastercard and Bank Transfer options are available.'
+                    : 'Give securely by Bank Transfer to our Equity Bank account.'}
 
                 </p>
 
