@@ -110,14 +110,16 @@ function ShareButton() {
   const [copied, setCopied] = useState(false);
 
   async function share() {
-    const url = `${window.location.origin}${campaignDonateLink()}`;
-    const text = `Help The Web Initiative raise ${formatUsd(campaign.goal)} for its community medical camps in Uganda.`;
+    // Always the live website address, wherever the page is opened from
+    const url = `https://www.thewebinitiativeltd.org${campaignDonateLink()}`;
+    const text = `Help The Web Initiative raise ${formatUsd(campaign.goal)} for its upcoming medical camp in Northern Uganda.`;
     try {
       if (navigator.share) {
         await navigator.share({ title: 'The Web Initiative: medical camps campaign', text, url });
         return;
       }
-      await navigator.clipboard.writeText(url);
+      // Computers: copy the whole message with the link
+      await navigator.clipboard.writeText(`${text} ${url}`);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2500);
     } catch {
@@ -128,7 +130,7 @@ function ShareButton() {
   return (
     <button type="button" className="campaign-btn campaign-btn-outline" onClick={share}>
       {copied ? <Check size={18} aria-hidden="true" /> : <Share2 size={18} aria-hidden="true" />}
-      <span aria-live="polite">{copied ? 'Link copied' : 'Share'}</span>
+      <span aria-live="polite">{copied ? 'Copied' : 'Share'}</span>
     </button>
   );
 }
