@@ -1903,6 +1903,13 @@ Please send me your official payment details.`
 
                               checked={paymentMethod === item.id}
 
+                              onClick={() => {
+
+                                // Already chosen: tapping it again still opens the bank details
+                                if (item.id === 'bank-transfer') setShowBankModal(true);
+
+                              }}
+
                               onChange={() => {
 
                                 setPaymentMethod(item.id);
@@ -2427,18 +2434,9 @@ Please send me your official payment details.`
                       <div className="donate-offline">
 
                         <p>
-                          Complete the transfer using our Equity Bank
+                          Tap Bank Transfer above to see our Equity Bank
                           details, then let our team know about your gift.
                         </p>
-
-                        <button
-                          type="button"
-                          className="donate-continue donate-bank-open"
-                          onClick={() => setShowBankModal(true)}
-                        >
-                          View bank details
-                          <ArrowRight size={18} aria-hidden="true" />
-                        </button>
 
                       </div>
 
