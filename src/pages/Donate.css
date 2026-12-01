@@ -5993,3 +5993,11 @@
   justify-content: center;
   min-height: 64px;
 }
+
+/* Registered address in the bank details: smaller lines that wrap neatly */
+.donate-page .donate-bank-address-row dd,
+.donate-bank-modal-overlay .donate-bank-address-row dd {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}

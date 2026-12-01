@@ -891,6 +891,7 @@ export default function Donate() {
       'Bank: Equity Bank Uganda Limited',
       'Currency: USD',
       'Account Name: The Web Initiative Ltd',
+      'Address: UGANDA, JINJA CITY, JINJA SOUTH DIVISION WEST, JINJA SOUTH DIVISION, KIMAKA, KIMAKA, 903588 Jinja, JINJA',
       'Account Number: 1027203775339',
       'Branch: Jinja Branch',
       'SWIFT / BIC: EQBLUGKA',
@@ -2010,6 +2011,14 @@ Please send me your official payment details.`
                               <dl className="donate-bank-details-list">
 
                                 <div><dt>Account Name</dt><dd>The Web Initiative Ltd</dd></div>
+
+                                <div className="donate-bank-address-row">
+                                  <dt>Address</dt>
+                                  <dd>
+                                    UGANDA, JINJA CITY, JINJA SOUTH DIVISION WEST, JINJA
+                                    SOUTH DIVISION, KIMAKA, KIMAKA, 903588 Jinja, JINJA
+                                  </dd>
+                                </div>
 
                                 <div className="donate-bank-number-row">
 
