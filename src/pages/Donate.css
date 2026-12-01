@@ -5591,8 +5591,9 @@
     grid-template-areas:
       "title-1 title-2"
       "account steps"
+      "account notify"
       "account bottom";
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto auto 1fr;
     column-gap: 22px;
   }
 
@@ -5601,6 +5602,8 @@
   .donate-bank-panel .donate-bank-steps-title { grid-area: title-2; }
   .donate-bank-panel .donate-bank-steps-grid { grid-area: steps; align-self: start; }
   .donate-bank-panel .donate-bank-bottom-row { grid-area: bottom; align-self: start; }
+  /* On computers the Notify button stays under the steps */
+  .donate-bank-panel .donate-bank-notify-inline { grid-area: notify; align-self: start; }
 }
 
 /* Tablets and phones: one column, steps as a 2 x 2 grid of small cards */

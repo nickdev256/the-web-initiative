@@ -891,10 +891,10 @@ export default function Donate() {
       'Bank: Equity Bank Uganda Limited',
       'Currency: USD',
       'Account Name: The Web Initiative Ltd',
-      'Address: UGANDA, JINJA CITY, JINJA SOUTH DIVISION WEST, JINJA SOUTH DIVISION, KIMAKA, KIMAKA, 903588 Jinja, JINJA',
       'Account Number: 1027203775339',
       'Branch: Jinja Branch',
       'SWIFT / BIC: EQBLUGKA',
+      'Address: UGANDA, JINJA CITY, JINJA SOUTH DIVISION WEST, JINJA SOUTH DIVISION, KIMAKA, KIMAKA, 903588 Jinja, JINJA',
     ].join('\n');
 
     try {
@@ -2012,14 +2012,6 @@ Please send me your official payment details.`
 
                                 <div><dt>Account Name</dt><dd>The Web Initiative Ltd</dd></div>
 
-                                <div className="donate-bank-address-row">
-                                  <dt>Address</dt>
-                                  <dd>
-                                    UGANDA, JINJA CITY, JINJA SOUTH DIVISION WEST, JINJA
-                                    SOUTH DIVISION, KIMAKA, KIMAKA, 903588 Jinja, JINJA
-                                  </dd>
-                                </div>
-
                                 <div className="donate-bank-number-row">
 
                                   <dt>Account Number</dt>
@@ -2052,6 +2044,15 @@ Please send me your official payment details.`
                                   </dd>
                                 </div>
 
+
+                                <div className="donate-bank-address-row">
+                                  <dt>Address</dt>
+                                  <dd>
+                                    UGANDA, JINJA CITY, JINJA SOUTH DIVISION WEST, JINJA
+                                    SOUTH DIVISION, KIMAKA, KIMAKA, 903588 Jinja, JINJA
+                                  </dd>
+                                </div>
+
                               </dl>
 
                               <button type="button" className="donate-bank-copy-inline" onClick={copyBankDetails}>
@@ -2067,6 +2068,16 @@ Please send me your official payment details.`
                           </article>
 
                         </div>
+
+                        <a href={emailHref()} className="donate-bank-notify-inline">
+
+                          <Mail size={25} aria-hidden="true" />
+
+                          Notify us after making the Transfer
+
+                          <ArrowRight size={23} aria-hidden="true" />
+
+                        </a>
 
                         <h4 className="donate-bank-section-title donate-bank-steps-title">How to Complete Your Transfer</h4>
 
@@ -2123,16 +2134,6 @@ Please send me your official payment details.`
                         </ol>
 
                         <div className="donate-bank-bottom-row">
-
-                        <a href={emailHref()} className="donate-bank-notify-inline">
-
-                          <Mail size={25} aria-hidden="true" />
-
-                          Notify us after payment
-
-                          <ArrowRight size={23} aria-hidden="true" />
-
-                        </a>
 
                         <p className="donate-bank-confirmation-note">
 
