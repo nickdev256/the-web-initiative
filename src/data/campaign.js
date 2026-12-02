@@ -9,7 +9,7 @@ export const campaign = {
   id: 'medical-camps',
   title: 'Medical camps campaign',
   goal: 25000,
-  raised: 500,
+  raised: 514.20,
 
   // What the money covers, in the order given by the team
   uses: [
@@ -34,8 +34,13 @@ export function campaignProgress({ goal, raised } = campaign) {
   return Math.min(100, Math.round((raised / goal) * 100));
 }
 
-export const formatUsd = (value) =>
-  `$${value.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+// Whole dollars ($25,000), or dollars and cents when there are cents
+// ($514.20). Pass cents = true to always show cents.
+export const formatUsd = (value, cents = !Number.isInteger(value)) =>
+  `$${value.toLocaleString('en-US', {
+    minimumFractionDigits: cents ? 2 : 0,
+    maximumFractionDigits: cents ? 2 : 0,
+  })}`;
 
 // Link to the Donate form with the campaign (and optionally an amount) chosen
 export function campaignDonateLink(amount) {

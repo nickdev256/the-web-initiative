@@ -73,7 +73,12 @@ function AnimatedAmount({ value, className }) {
     const element = ref.current;
     if (!element) return undefined;
     const write = () => {
-      element.textContent = formatUsd(Math.round(shown.current.value));
+      // Counts in cents when the amount has cents ($514.20), else in dollars
+      const cents = !Number.isInteger(value);
+      const current = cents
+        ? Math.round(shown.current.value * 100) / 100
+        : Math.round(shown.current.value);
+      element.textContent = formatUsd(current, cents);
     };
 
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
