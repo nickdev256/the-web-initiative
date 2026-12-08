@@ -5591,8 +5591,9 @@
     grid-template-areas:
       "title-1 title-2"
       "account steps"
+      "account notify"
       "account bottom";
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto auto 1fr;
     column-gap: 22px;
   }
 
@@ -5601,6 +5602,8 @@
   .donate-bank-panel .donate-bank-steps-title { grid-area: title-2; }
   .donate-bank-panel .donate-bank-steps-grid { grid-area: steps; align-self: start; }
   .donate-bank-panel .donate-bank-bottom-row { grid-area: bottom; align-self: start; }
+  /* On computers the Notify button stays under the steps */
+  .donate-bank-panel .donate-bank-notify-inline { grid-area: notify; align-self: start; }
 }
 
 /* Tablets and phones: one column, steps as a 2 x 2 grid of small cards */
@@ -5788,4 +5791,216 @@
   .donate-bank-panel .donate-bank-steps-grid li:hover {
     transform: none;
   }
+}
+
+/* Giving to the fundraising campaign (from the campaign card or a
+   /donate?campaign=… link) */
+.donate-campaign-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--c-support) 30%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--c-support) 8%, var(--c-white));
+  color: var(--c-navy);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.donate-campaign-note button {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border: 1px solid color-mix(in srgb, var(--c-navy) 18%, transparent);
+  border-radius: 999px;
+  background: var(--c-white);
+  color: var(--c-navy);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.donate-campaign-note button:hover { border-color: var(--c-navy); }
+
+/* Continue / Donate button: a compact, single-line pill. (The general
+   button text style made it 18px with tall line spacing, so it wrapped
+   onto two lines and looked oversized.) */
+.donate-page .donate-continue {
+  gap: 10px;
+  min-height: 52px;
+  padding: 12px 22px;
+  font-size: 16px;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.donate-page .donate-continue svg.lucide {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+
+@media (max-width: 480px) {
+  .donate-page .donate-continue {
+    min-height: 48px;
+    padding: 11px 16px;
+    font-size: 15px;
+  }
+}
+
+/* Programme tabs (Sickle cell / Malnutrition / HIV): smaller pills,
+   centred in the card. (The general button text style made them 18px
+   with tall line spacing.) */
+.donate-page .donate-tabs {
+  justify-content: center;
+  gap: 8px;
+}
+
+.donate-page .donate-tab {
+  min-height: 38px;
+  padding: 8px 16px;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+@media (max-width: 480px) {
+  .donate-page .donate-tabs { gap: 6px; }
+
+  .donate-page .donate-tab {
+    min-height: 34px;
+    padding: 7px 13px;
+    font-size: 13.5px;
+  }
+}
+
+/* What each gift provides (medicine list): points closer together */
+.donate-page .donate-items {
+  gap: 8px;
+}
+
+.donate-page .donate-items li {
+  line-height: 1.4;
+}
+
+/* "How to give" steps on phones: compact rows, the icon beside the text
+   and the step number small in the corner */
+@media (max-width: 760px) {
+  .donate-page .donate-steps-grid { gap: 10px; }
+
+  .donate-page .donate-step {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 14px;
+    align-items: start;
+    padding: 18px 44px 18px 18px;
+    border-radius: 16px;
+  }
+
+  .donate-page .donate-step .donate-icon-box {
+    grid-row: span 2;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 0;
+    border-radius: 12px;
+  }
+
+  .donate-page .donate-step-number {
+    top: 14px;
+    right: 16px;
+    font-size: 20px;
+  }
+
+  .donate-page .donate-step h3 {
+    margin: 2px 0 4px;
+    font-size: 16.5px;
+  }
+
+  .donate-page .donate-step p {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+}
+
+/* Payment choices: Bank Transfer and Visa / Mastercard side by side in two
+   columns on every screen, compact and centred */
+.donate-page .donate-methods-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.donate-page .donate-method {
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: 96px;
+  padding: 14px 10px;
+  text-align: center;
+}
+
+.donate-page .donate-method .donate-brand-bank {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+}
+
+.donate-page .donate-method .donate-brand-bank svg {
+  width: 20px;
+  height: 20px;
+}
+
+.donate-page .donate-method-name {
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.donate-page .donate-method-check {
+  top: 8px;
+  right: 8px;
+  width: 16px;
+  height: 16px;
+}
+
+/* "View bank details" under the Bank Transfer note: the same pill as
+   the Continue button */
+.donate-page .donate-bank-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  background: #1768a5;
+  font-family: 'Manrope', sans-serif;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.donate-page .donate-bank-open:hover {
+  background: #10243e;
+}
+
+/* Only one payment choice (card payments switched off): one full-width
+   card with the icon beside the name */
+.donate-page .donate-methods-grid.is-single {
+  grid-template-columns: 1fr;
+}
+
+.donate-page .donate-methods-grid.is-single .donate-method {
+  grid-auto-flow: column;
+  justify-content: center;
+  min-height: 64px;
+}
+
+/* Registered address in the bank details: smaller lines that wrap neatly */
+.donate-page .donate-bank-address-row dd,
+.donate-bank-modal-overlay .donate-bank-address-row dd {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
 }
