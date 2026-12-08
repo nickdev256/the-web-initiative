@@ -18,6 +18,7 @@ const defaultOrigins = [
   "https://www.thewebinitiativeltd.org",
   "https://thewebinitiativeltd.org",
   "http://localhost:5173",
+  "http://localhost:5174",
 ];
 
 const configuredOrigins = (
@@ -38,64 +39,60 @@ const allowedOrigins = [
 
 console.log("Allowed frontend origins:", allowedOrigins);
 
-app.use(
-  cors({
-    origin(origin, callback) {
-      // Allow server-to-server requests without an Origin header.
-      if (!origin) {
-        return callback(null, true);
-      }
+const corsOptions = {
+  origin(origin, callback) {
+    // Allow server-to-server requests without an Origin header.
+    if (!origin) {
+      return callback(null, true);
+    }
 
-      const normalizedOrigin = origin
-        .trim()
-        .replace(/\/+$/, "");
+    const normalizedOrigin = origin
+      .trim()
+      .replace(/\/+$/, "");
 
-      if (allowedOrigins.includes(normalizedOrigin)) {
-        return callback(null, true);
-      }
+    if (allowedOrigins.includes(normalizedOrigin)) {
+      return callback(null, true);
+    }
 
-      console.warn("Blocked CORS origin:", normalizedOrigin);
+    console.warn("Blocked CORS origin:", normalizedOrigin);
 
-      return callback(
-        new Error("Origin not allowed by CORS.")
-      );
-    },
+    return callback(
+      new Error("Origin not allowed by CORS.")
+    );
+  },
 
-    methods: [
-      "GET",
-      "POST",
-      "PUT",
-      "PATCH",
-      "DELETE",
-      "OPTIONS",
-    ],
+  methods: [
+    "GET",
+    "POST",
+    "PUT",
+    "PATCH",
+    "DELETE",
+    "OPTIONS",
+  ],
 
-    allowedHeaders: [
-      "Content-Type",
-      "Authorization",
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization",
+    "X-Nylon-Signature",
+    "Paypal-Auth-Algo",
+    "Paypal-Cert-Url",
+    "Paypal-Transmission-Id",
+    "Paypal-Transmission-Sig",
+    "Paypal-Transmission-Time",
+  ],
 
-      // Nylon Pay webhook signature.
-      "X-Nylon-Signature",
+  credentials: false,
+  optionsSuccessStatus: 204,
+};
 
-      // PayPal webhook verification headers.
-      "Paypal-Auth-Algo",
-      "Paypal-Cert-Url",
-      "Paypal-Transmission-Id",
-      "Paypal-Transmission-Sig",
-      "Paypal-Transmission-Time",
-    ],
-
-    credentials: false,
-    optionsSuccessStatus: 204,
-  })
-);
+app.use(cors(corsOptions));
 
 // ==================================================
 // REQUEST PARSING
 // ==================================================
 
 // Preserve the exact raw JSON request body.
-// Nylon Pay webhook signature verification may need it.
+// Required for Nylon Pay webhook signature verification.
 
 app.use(
   express.json({
