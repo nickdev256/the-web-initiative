@@ -2,14 +2,10 @@
 import { supabase } from "../config/supabase.js";
 
 import {
-  createHmac,
-  timingSafeEqual,
-} from "node:crypto";
-
-import {
-  createObPayCheckout,
-  verifyObPayTransaction,
-} from "../services/obpayService.js";
+  createNylonPayCheckout,
+  verifyNylonPayTransaction,
+  verifyNylonPayWebhookSignature,
+} from "../services/nylonpayService.js";
 
 import {
   createPaypalOrder,
@@ -17,21 +13,21 @@ import {
   verifyPaypalWebhook,
 } from "../services/paypalService.js";
 
-// --------------------------------------------------
+// ==================================================
 // CONFIGURATION
-// --------------------------------------------------
+// ==================================================
 
 const FRONTEND_URL = (
   process.env.FRONTEND_URL || "http://localhost:5173"
 ).replace(/\/+$/, "");
 
 const ALLOWED_METHODS = ["card", "paypal"];
-const ALLOWED_FREQUENCIES = ["one-time", "monthly"];
+
 const MAX_DONATION_AMOUNT = 1000000;
 
-// --------------------------------------------------
+// ==================================================
 // GENERAL HELPERS
-// --------------------------------------------------
+// ==================================================
 
 function createReference() {
   return `TWI-${Date.now()}-${Math.random()
@@ -57,22 +53,34 @@ function validEmail(email) {
 }
 
 function normalizeStatus(status) {
-  const value = String(status || "").trim().toLowerCase();
+  const value = String(status || "")
+    .trim()
+    .toLowerCase();
 
-  if (["success", "successful", "completed", "paid"].includes(value)) {
+  if (
+    ["success", "successful", "completed", "paid"].includes(value)
+  ) {
     return "success";
   }
 
-  if (["failed", "failure", "declined", "cancelled", "canceled"].includes(value)) {
+  if (
+    ["failed", "failure", "declined", "cancelled", "canceled"].includes(value)
+  ) {
     return "failed";
   }
 
-  if (["pending", "processing", "initiated"].includes(value)) {
+  if (
+    ["pending", "processing", "initiated", "on_hold", "on-hold"].includes(value)
+  ) {
     return "pending";
   }
 
   return value;
 }
+
+// ==================================================
+// DATABASE HELPERS
+// ==================================================
 
 async function findDonationById(id) {
   const { data, error } = await supabase
@@ -110,16 +118,26 @@ async function findDonationByProviderReference(reference) {
   return data;
 }
 
-async function findDonationForObPay(reference) {
-  // First, try the donation's own reference.
-  let donation = await findDonationByReference(reference);
+async function findDonationForNylon(reference) {
+  return (
+    (await findDonationByReference(reference)) ||
+    (await findDonationByProviderReference(reference))
+  );
+}
 
-  // If that fails, try the provider reference.
-  if (!donation) {
-    donation = await findDonationByProviderReference(reference);
+async function saveProviderReference(donationId, providerReference) {
+  if (!providerReference) {
+    throw new Error("Payment provider reference is missing.");
   }
 
-  return donation;
+  const { error } = await supabase
+    .from("donations")
+    .update({
+      provider_reference: String(providerReference),
+    })
+    .eq("id", donationId);
+
+  if (error) throw error;
 }
 
 async function markDonationPaid(id, paymentNote = "") {
@@ -151,46 +169,16 @@ async function markDonationFailed(id, paymentNote = "") {
   if (error) throw error;
 }
 
-// --------------------------------------------------
-// OBPAY WEBHOOK SIGNATURE VERIFICATION
-// --------------------------------------------------
-
-function verifyObPayWebhookSignature(req) {
-  const secret = process.env.OBPAY_WEBHOOK_SECRET;
-  const signature = req.get("X-ObPay-Signature");
-
-  if (!secret || !signature || !req.rawBody) {
-    return false;
-  }
-
-  const suppliedSignature = signature.trim().toLowerCase();
-
-  if (!/^[a-f0-9]{64}$/.test(suppliedSignature)) {
-    return false;
-  }
-
-  const expectedSignature = createHmac("sha256", secret)
-    .update(req.rawBody)
-    .digest();
-
-  const receivedSignature = Buffer.from(
-    suppliedSignature,
-    "hex"
-  );
-
-  return (
-    expectedSignature.length === receivedSignature.length &&
-    timingSafeEqual(expectedSignature, receivedSignature)
-  );
-}
-
-// --------------------------------------------------
+// ==================================================
 // 1. CREATE DONATION CHECKOUT
 // POST /api/payments/checkout
-// --------------------------------------------------
+//
+// card   - Nylon Pay hosted card checkout (USD)
+// paypal - PayPal checkout (USD)
+// ==================================================
 
 export async function createCheckout(req, res) {
-  let donationId;
+  let donationId = null;
 
   try {
     const {
@@ -212,9 +200,15 @@ export async function createCheckout(req, res) {
     } = req.body || {};
 
     const cleanName = String(donorName || "").trim();
-    const cleanEmail = String(email || "").trim().toLowerCase();
+
+    const cleanEmail = String(email || "")
+      .trim()
+      .toLowerCase();
+
     const cleanPhone = String(phone || "").trim();
+
     const cleanCause = String(cause || gift || "").trim();
+
     const cleanMessage = String(message || "").trim();
 
     const cleanCurrency = String(currency || "")
@@ -231,7 +225,10 @@ export async function createCheckout(req, res) {
 
     const donationAmount = Number(amount);
 
-    // Required fields
+    // ----------------------------------------------
+    // VALIDATION
+    // ----------------------------------------------
+
     if (
       !cleanName ||
       !cleanEmail ||
@@ -246,7 +243,6 @@ export async function createCheckout(req, res) {
       });
     }
 
-    // Email validation
     if (!validEmail(cleanEmail)) {
       return res.status(400).json({
         success: false,
@@ -254,7 +250,6 @@ export async function createCheckout(req, res) {
       });
     }
 
-    // Amount validation
     if (donationAmount > MAX_DONATION_AMOUNT) {
       return res.status(400).json({
         success: false,
@@ -262,37 +257,32 @@ export async function createCheckout(req, res) {
       });
     }
 
-    // Currency validation
-    if (cleanCurrency !== "USD") {
-      return res.status(400).json({
-        success: false,
-        message: "Only USD donations are currently supported.",
-      });
-    }
-
-    // Payment method validation
     if (!ALLOWED_METHODS.includes(cleanPaymentMethod)) {
       return res.status(400).json({
         success: false,
-        message: "Please select card payment or PayPal.",
+        message: "Choose Visa/Mastercard or PayPal.",
       });
     }
 
-    // Frequency validation
-    if (!ALLOWED_FREQUENCIES.includes(cleanFrequency)) {
+    // One-time donations only.
+    if (cleanFrequency !== "one-time") {
       return res.status(400).json({
         success: false,
-        message: "Invalid donation frequency.",
+        message:
+          "Monthly donations are not yet available. Please choose a one-time donation.",
       });
     }
 
-    // ObPay USD minimum
-    if (cleanPaymentMethod === "card" && donationAmount < 0.5) {
+    if (cleanCurrency !== "USD") {
       return res.status(400).json({
         success: false,
-        message: "The minimum ObPay card payment is USD 0.50.",
+        message: "Card and PayPal donations must be in USD.",
       });
     }
+
+    // ----------------------------------------------
+    // CREATE DONATION REFERENCE
+    // ----------------------------------------------
 
     const reference = createReference();
 
@@ -304,7 +294,10 @@ export async function createCheckout(req, res) {
       postalCode: String(postalCode || "").trim(),
     };
 
-    // Save donation before creating checkout.
+    // ----------------------------------------------
+    // SAVE DONATION IN SUPABASE FIRST
+    // ----------------------------------------------
+
     const { data: donation, error: insertError } = await supabase
       .from("donations")
       .insert({
@@ -333,11 +326,14 @@ export async function createCheckout(req, res) {
 
     donationId = donation.id;
 
-    let checkout;
+    let response = {};
 
-    // PayPal checkout
+    // ==================================================
+    // PAYPAL CHECKOUT
+    // ==================================================
+
     if (cleanPaymentMethod === "paypal") {
-      checkout = await createPaypalOrder({
+      const checkout = await createPaypalOrder({
         id: donation.id,
         reference,
         donorName: cleanName,
@@ -346,11 +342,30 @@ export async function createCheckout(req, res) {
         currency: cleanCurrency,
         cause: cleanCause,
       });
+
+      if (!checkout?.checkoutUrl || !checkout?.orderId) {
+        throw new Error(
+          "PayPal did not return a valid checkout URL and order ID."
+        );
+      }
+
+      await saveProviderReference(
+        donation.id,
+        checkout.orderId
+      );
+
+      response = {
+        checkoutUrl: checkout.checkoutUrl,
+        provider: "paypal",
+      };
     }
 
-    // ObPay hosted card checkout
+    // ==================================================
+    // NYLON PAY VISA / MASTERCARD CHECKOUT
+    // ==================================================
+
     if (cleanPaymentMethod === "card") {
-      checkout = await createObPayCheckout({
+      const checkout = await createNylonPayCheckout({
         id: donation.id,
         reference,
         donorName: cleanName,
@@ -359,39 +374,39 @@ export async function createCheckout(req, res) {
         currency: cleanCurrency,
         cause: cleanCause,
       });
-    }
 
-    if (!checkout?.checkoutUrl) {
-      throw new Error(
-        "The payment provider did not return a checkout URL."
+      if (!checkout?.checkoutUrl) {
+        throw new Error(
+          "Nylon Pay did not return a valid checkout URL."
+        );
+      }
+
+      if (!checkout.providerReference) {
+        throw new Error(
+          "Nylon Pay did not return a transaction reference. Please contact the payment provider."
+        );
+      }
+
+      await saveProviderReference(
+        donation.id,
+        checkout.providerReference
       );
+
+      response = {
+        checkoutUrl: checkout.checkoutUrl,
+        provider: "nylonpay",
+      };
     }
 
-    const providerReference =
-      cleanPaymentMethod === "paypal"
-        ? checkout.orderId
-        : checkout.providerReference || reference;
-
-    if (!providerReference) {
-      throw new Error(
-        "The payment provider did not return a transaction reference."
-      );
-    }
-
-    const { error: updateError } = await supabase
-      .from("donations")
-      .update({
-        provider_reference: providerReference,
-      })
-      .eq("id", donation.id);
-
-    if (updateError) throw updateError;
+    // ----------------------------------------------
+    // SUCCESS RESPONSE
+    // ----------------------------------------------
 
     return res.status(200).json({
       success: true,
       donationId: donation.id,
       reference,
-      checkoutUrl: checkout.checkoutUrl,
+      ...response,
     });
   } catch (error) {
     console.error("Create checkout error:", error);
@@ -400,7 +415,7 @@ export async function createCheckout(req, res) {
       try {
         await markDonationFailed(
           donationId,
-          "Checkout could not be created."
+          "Checkout initialization failed. No payment has been confirmed."
         );
       } catch (updateError) {
         console.error("Could not update donation:", updateError);
@@ -417,23 +432,27 @@ export async function createCheckout(req, res) {
   }
 }
 
-// --------------------------------------------------
-// 2. OBPAY TRANSACTION VERIFICATION
-// --------------------------------------------------
+// ==================================================
+// 2. VERIFY NYLON PAY TRANSACTION
+// ==================================================
 
-async function processObPayNotification(reference) {
+async function processNylonPayNotification(reference) {
   if (!reference) {
-    throw new Error("ObPay transaction reference is missing.");
+    throw new Error(
+      "Nylon Pay transaction reference is missing."
+    );
   }
 
-  const donation = await findDonationForObPay(reference);
+  const donation = await findDonationForNylon(reference);
 
   if (!donation) {
     throw new Error("Donation record was not found.");
   }
 
   if (donation.payment_method !== "card") {
-    throw new Error("This donation is not an ObPay card payment.");
+    throw new Error(
+      "This donation is not a Nylon Pay card payment."
+    );
   }
 
   if (donation.payment_status === "paid") {
@@ -443,62 +462,50 @@ async function processObPayNotification(reference) {
     };
   }
 
-  // Verify directly with ObPay.
-  // Never trust the browser redirect as proof of payment.
-  const referenceToVerify =
-    donation.provider_reference || donation.reference;
+  const providerReference =
+    donation.provider_reference || reference;
 
-  const transaction = await verifyObPayTransaction(
-    referenceToVerify
+  const transaction = await verifyNylonPayTransaction(
+    providerReference
   );
 
-  const transactionReference = String(
-    transaction.reference ||
-    transaction.transaction_reference ||
-    ""
+  const txReference = String(
+    transaction.reference || transaction.id || ""
   ).trim();
 
-  const transactionStatus = normalizeStatus(
-    transaction.status || transaction.payment_status
+  const txStatus = normalizeStatus(
+    transaction.status || transaction.paymentStatus
   );
 
-  const transactionType = String(
-    transaction.type || ""
-  ).trim().toLowerCase();
+  const txAmount = Number(transaction.amount);
 
-  const transactionAmount = Number(transaction.amount);
-
-  const transactionCurrency = String(
+  const txCurrency = String(
     transaction.currency || ""
-  ).trim().toUpperCase();
+  )
+    .trim()
+    .toUpperCase();
 
-  // Accept only the reference that was actually sent to ObPay.
   const validReferences = [
     donation.reference,
     donation.provider_reference,
   ].filter(Boolean);
 
-  const referenceMatches = validReferences.includes(
-    transactionReference
-  );
+  const matches =
+    validReferences.includes(txReference) &&
+    Number.isFinite(txAmount) &&
+    txAmount === Number(donation.amount) &&
+    txCurrency === String(donation.currency).toUpperCase();
 
-  const paymentMatches =
-    referenceMatches &&
-    transactionType === "collection" &&
-    Number.isFinite(transactionAmount) &&
-    transactionAmount === Number(donation.amount) &&
-    transactionCurrency === String(donation.currency).toUpperCase();
-
-  if (!paymentMatches) {
+  if (!matches) {
     throw new Error(
-      "ObPay payment amount, currency, type or reference does not match."
+      "Nylon Pay transaction details do not match this donation."
     );
   }
 
-  if (transactionStatus === "success") {
+  if (txStatus === "success") {
     await markDonationPaid(
       donation.id,
-      `ObPay payment verified: ${donation.reference}`
+      `Nylon Pay payment verified: ${donation.reference}`
     );
 
     return {
@@ -507,10 +514,10 @@ async function processObPayNotification(reference) {
     };
   }
 
-  if (transactionStatus === "failed") {
+  if (txStatus === "failed") {
     await markDonationFailed(
       donation.id,
-      "ObPay reported that the payment failed."
+      "Nylon Pay reported that the payment failed."
     );
 
     return {
@@ -519,7 +526,7 @@ async function processObPayNotification(reference) {
     };
   }
 
-  if (transactionStatus === "pending") {
+  if (txStatus === "pending") {
     return {
       status: "pending",
       reference: donation.reference,
@@ -527,49 +534,72 @@ async function processObPayNotification(reference) {
   }
 
   throw new Error(
-    "ObPay returned an unrecognised transaction status."
+    "Nylon Pay returned an unrecognised transaction status."
   );
 }
 
-// --------------------------------------------------
-// 3. OBPAY CALLBACK
-// GET /api/payments/obpay/callback
-// --------------------------------------------------
+// ==================================================
+// 3. NYLON PAY CALLBACK
+// GET /api/payments/nylonpay/callback
+// ==================================================
 
-export async function obpayCallback(req, res) {
+export async function nylonpayCallback(req, res) {
   try {
     const reference =
       req.query.reference ||
       req.query.transaction_reference;
 
-    const result = await processObPayNotification(reference);
+    const result = await processNylonPayNotification(
+      reference
+    );
 
     return res.redirect(
-      redirectToDonation(result.status, result.reference)
+      redirectToDonation(
+        result.status,
+        result.reference
+      )
     );
   } catch (error) {
-    console.error("ObPay callback error:", error);
+    console.error("Nylon Pay callback error:", error);
 
     return res.redirect(
-      redirectToDonation("pending")
+      redirectToDonation(
+        "pending",
+        req.query.reference ||
+          req.query.transaction_reference ||
+          ""
+      )
     );
   }
 }
 
-// --------------------------------------------------
-// 4. OBPAY WEBHOOK
-// POST /api/payments/obpay/webhook
-// --------------------------------------------------
+// ==================================================
+// 4. NYLON PAY WEBHOOK
+// POST /api/payments/nylonpay/webhook
+// ==================================================
 
-export async function obpayWebhook(req, res) {
+export async function nylonpayWebhook(req, res) {
   try {
-    // Verify signature before processing the notification.
-    if (!verifyObPayWebhookSignature(req)) {
-      console.error("ObPay webhook signature verification failed.");
+    const signature = req.get("X-Nylon-Signature");
+    const rawPayload = req.rawBody;
 
+    if (!rawPayload || !signature) {
       return res.status(401).json({
         success: false,
-        message: "Invalid ObPay webhook signature.",
+        message:
+          "Missing Nylon Pay webhook signature or raw body.",
+      });
+    }
+
+    const valid = verifyNylonPayWebhookSignature({
+      payload: rawPayload,
+      signature,
+    });
+
+    if (!valid) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid Nylon Pay webhook signature.",
       });
     }
 
@@ -582,11 +612,14 @@ export async function obpayWebhook(req, res) {
     if (!reference) {
       return res.status(400).json({
         success: false,
-        message: "ObPay notification is missing its reference.",
+        message:
+          "Nylon Pay webhook is missing its transaction reference.",
       });
     }
 
-    const result = await processObPayNotification(reference);
+    const result = await processNylonPayNotification(
+      reference
+    );
 
     return res.status(200).json({
       success: true,
@@ -594,19 +627,19 @@ export async function obpayWebhook(req, res) {
       reference: result.reference,
     });
   } catch (error) {
-    console.error("ObPay webhook error:", error);
+    console.error("Nylon Pay webhook error:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Unable to verify ObPay notification.",
+      message: "Unable to process Nylon Pay notification.",
     });
   }
 }
 
-// --------------------------------------------------
+// ==================================================
 // 5. PAYPAL PAYMENT RETURN
 // GET /api/payments/paypal/return
-// --------------------------------------------------
+// ==================================================
 
 export async function paypalReturn(req, res) {
   try {
@@ -618,15 +651,10 @@ export async function paypalReturn(req, res) {
       );
     }
 
-    const donation = await findDonationByProviderReference(
-      orderId
-    );
+    const donation =
+      await findDonationByProviderReference(orderId);
 
     if (!donation) {
-      console.error(
-        "PayPal donation lookup failed: no matching donation."
-      );
-
       return res.redirect(
         redirectToDonation("pending")
       );
@@ -634,13 +662,16 @@ export async function paypalReturn(req, res) {
 
     if (donation.payment_status === "paid") {
       return res.redirect(
-        redirectToDonation("success", donation.reference)
+        redirectToDonation(
+          "success",
+          donation.reference
+        )
       );
     }
 
     const capture = await capturePaypalOrder(orderId);
 
-    const paymentMatches =
+    const matches =
       capture.status === "COMPLETED" &&
       capture.donationId === donation.id &&
       capture.reference === donation.reference &&
@@ -648,9 +679,12 @@ export async function paypalReturn(req, res) {
       String(capture.currency).toUpperCase() ===
         String(donation.currency).toUpperCase();
 
-    if (!paymentMatches) {
+    if (!matches) {
       return res.redirect(
-        redirectToDonation("pending", donation.reference)
+        redirectToDonation(
+          "pending",
+          donation.reference
+        )
       );
     }
 
@@ -660,7 +694,10 @@ export async function paypalReturn(req, res) {
     );
 
     return res.redirect(
-      redirectToDonation("success", donation.reference)
+      redirectToDonation(
+        "success",
+        donation.reference
+      )
     );
   } catch (error) {
     console.error("PayPal return error:", error);
@@ -671,10 +708,10 @@ export async function paypalReturn(req, res) {
   }
 }
 
-// --------------------------------------------------
+// ==================================================
 // 6. PAYPAL WEBHOOK
 // POST /api/payments/paypal/webhook
-// --------------------------------------------------
+// ==================================================
 
 export async function paypalWebhook(req, res) {
   try {
@@ -692,7 +729,9 @@ export async function paypalWebhook(req, res) {
       });
     }
 
-    if (event.event_type !== "PAYMENT.CAPTURE.COMPLETED") {
+    if (
+      event.event_type !== "PAYMENT.CAPTURE.COMPLETED"
+    ) {
       return res.status(200).json({
         success: true,
         message: "Webhook received.",
@@ -705,7 +744,11 @@ export async function paypalWebhook(req, res) {
     const amount = capture.amount?.value;
     const currency = capture.amount?.currency_code;
 
-    if (!donationId || amount == null || !currency) {
+    if (
+      !donationId ||
+      amount == null ||
+      !currency
+    ) {
       return res.status(200).json({
         success: true,
         message: "Webhook received without donation details.",
@@ -721,12 +764,13 @@ export async function paypalWebhook(req, res) {
       });
     }
 
-    const paymentMatches =
+    const matches =
       Number(amount) === Number(donation.amount) &&
-      currency.toUpperCase() === donation.currency.toUpperCase() &&
+      currency.toUpperCase() ===
+        donation.currency.toUpperCase() &&
       donation.payment_method === "paypal";
 
-    if (!paymentMatches) {
+    if (!matches) {
       console.error(
         "PayPal webhook amount or currency mismatch:",
         donation.reference
@@ -759,10 +803,10 @@ export async function paypalWebhook(req, res) {
   }
 }
 
-// --------------------------------------------------
+// ==================================================
 // 7. DONATION PAYMENT STATUS
 // GET /api/payments/status/:reference
-// --------------------------------------------------
+// ==================================================
 
 export async function getDonationPaymentStatus(req, res) {
   try {
@@ -786,13 +830,15 @@ export async function getDonationPaymentStatus(req, res) {
       });
     }
 
-    // Re-check ObPay while the payment is still pending.
     if (
       donation.payment_method === "card" &&
-      donation.payment_status === "pending"
+      donation.payment_status === "pending" &&
+      donation.provider_reference
     ) {
       try {
-        const result = await processObPayNotification(reference);
+        const result = await processNylonPayNotification(
+          donation.provider_reference
+        );
 
         return res.status(200).json({
           success: true,
@@ -801,8 +847,8 @@ export async function getDonationPaymentStatus(req, res) {
         });
       } catch (verificationError) {
         console.error(
-          "ObPay status verification error:",
-          verificationError
+          "Nylon Pay status verification error:",
+          verificationError.message
         );
       }
     }

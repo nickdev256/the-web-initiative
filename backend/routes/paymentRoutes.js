@@ -3,8 +3,8 @@ import { Router } from "express";
 
 import {
   createCheckout,
-  obpayCallback,
-  obpayWebhook,
+  nylonpayCallback,
+  nylonpayWebhook,
   paypalReturn,
   paypalWebhook,
   getDonationPaymentStatus,
@@ -14,35 +14,59 @@ const router = Router();
 
 // ==================================================
 // DONATION CHECKOUT
-// POST /api/payments/checkout
 // ==================================================
+
+// POST /api/payments/checkout
+// Creates a pending donation and starts provider checkout.
 
 router.post("/checkout", createCheckout);
 
 // ==================================================
-// OBPAY ROUTES
+// NYLON PAY — VISA / MASTERCARD
 // ==================================================
 
-// Donor returns after ObPay checkout.
-router.get("/obpay/callback", obpayCallback);
+// GET /api/payments/nylonpay/callback
+// Donor returns from Nylon Pay hosted checkout.
 
-// ObPay server-to-server webhook.
-router.post("/obpay/webhook", obpayWebhook);
+router.get(
+  "/nylonpay/callback",
+  nylonpayCallback
+);
+
+// POST /api/payments/nylonpay/webhook
+// Nylon Pay sends server-to-server payment notifications.
+
+router.post(
+  "/nylonpay/webhook",
+  nylonpayWebhook
+);
 
 // ==================================================
-// PAYPAL ROUTES
+// PAYPAL
 // ==================================================
 
-// Donor returns after PayPal checkout.
-router.get("/paypal/return", paypalReturn);
+// GET /api/payments/paypal/return
+// Donor returns after approving PayPal payment.
 
-// PayPal server-to-server webhook.
-router.post("/paypal/webhook", paypalWebhook);
+router.get(
+  "/paypal/return",
+  paypalReturn
+);
+
+// POST /api/payments/paypal/webhook
+// PayPal sends payment event notifications.
+
+router.post(
+  "/paypal/webhook",
+  paypalWebhook
+);
 
 // ==================================================
-// DONATION STATUS
+// DONATION PAYMENT STATUS
+// ==================================================
+
 // GET /api/payments/status/:reference
-// ==================================================
+// Returns the current donation payment status.
 
 router.get(
   "/status/:reference",

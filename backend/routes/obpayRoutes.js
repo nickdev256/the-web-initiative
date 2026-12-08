@@ -1,99 +1,138 @@
 
-const express = require("express");
-const crypto = require("crypto");
+import express from "express";
+import crypto from "node:crypto";
+
+import {
+  createNylonPayCheckout,
+  createNylonPayMobileMoney,
+} from "../services/nylonpayService.js";
 
 const router = express.Router();
 
+// ==================================================
+// NYLON PAY CHECKOUT
+// POST /api/payments/checkout
+// ==================================================
+
 router.post("/checkout", async (req, res) => {
   try {
-    const { amount, currency, customer_name, customer_email } = req.body;
+    const {
+      amount,
+      currency,
+      customer_name,
+      customer_email,
+      phone,
+      payment_method,
+    } = req.body || {};
 
-    // Validate required fields
-    if (!amount || !currency || !customer_name) {
+    // ----------------------------------------------
+    // VALIDATION
+    // ----------------------------------------------
+
+    const supportedCurrencies = ["USD", "UGX"];
+    const supportedMethods = ["card", "mobile_money"];
+
+    const cleanCurrency = String(currency || "")
+      .trim()
+      .toUpperCase();
+
+    const cleanMethod = String(payment_method || "")
+      .trim()
+      .toLowerCase();
+
+    const numericAmount = Number(amount);
+
+    if (!amount || !customer_name || !cleanMethod) {
       return res.status(400).json({
         success: false,
-        error: "Amount, currency and customer name are required.",
+        error:
+          "Amount, customer name and payment method are required.",
       });
     }
 
-    const supportedCurrencies = ["USD", "KES", "NGN"];
-
-    if (!supportedCurrencies.includes(currency)) {
+    if (!supportedCurrencies.includes(cleanCurrency)) {
       return res.status(400).json({
         success: false,
-        error: "Unsupported currency. Use USD, KES or NGN.",
+        error: "Use USD for cards or UGX for mobile money.",
       });
     }
 
-    const minimums = { USD: 0.5, KES: 1, NGN: 100 };
-
-    if (!Number.isFinite(Number(amount)) || Number(amount) < minimums[currency]) {
+    if (!supportedMethods.includes(cleanMethod)) {
       return res.status(400).json({
         success: false,
-        error: `Minimum amount for ${currency} is ${minimums[currency]}.`,
+        error: "Choose card or mobile money.",
       });
     }
 
-    if (currency !== "USD" && !Number.isInteger(Number(amount))) {
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       return res.status(400).json({
         success: false,
-        error: `${currency} payments require whole amounts.`,
+        error: "Enter a valid payment amount.",
       });
     }
 
-    if (!process.env.OBPAY_SECRET_KEY) {
-      return res.status(500).json({
+    if (
+      cleanMethod === "card" &&
+      cleanCurrency !== "USD"
+    ) {
+      return res.status(400).json({
         success: false,
-        error: "ObPay API key is not configured.",
+        error: "Card payments must use USD.",
       });
     }
 
-    // Generate a unique payment reference
+    if (
+      cleanMethod === "mobile_money" &&
+      cleanCurrency !== "UGX"
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: "Mobile money payments must use UGX.",
+      });
+    }
+
+    if (
+      cleanMethod === "mobile_money" &&
+      !String(phone || "").trim()
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: "A phone number is required for mobile money.",
+      });
+    }
+
+    if (
+      cleanMethod === "card" &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(
+        String(customer_email || "").trim()
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: "A valid email address is required for card payments.",
+      });
+    }
+
+    // ----------------------------------------------
+    // CREATE PAYMENT REFERENCE
+    // ----------------------------------------------
+
     const reference = `TWI-${crypto.randomUUID()}`;
 
-    const payload = {
+    // The service requires a donation record with an ID.
+    // This standalone route does not create that record.
+    // It must be connected to your donations table before
+    // it can initialize a real donation checkout.
+
+    return res.status(400).json({
+      success: false,
+      error:
+        "Connect this route to the donation database controller before creating payments.",
       reference,
-      amount: Number(amount),
-      currency,
-      customer_name: customer_name.trim(),
-      customer_email: customer_email?.trim() || "",
-      description: "Voluntary contribution - The Web Initiative Ltd",
-      callback_url: process.env.OBPAY_CALLBACK_URL,
-      redirect_url: process.env.OBPAY_REDIRECT_URL,
-    };
-
-    const response = await fetch(
-      "https://obpay.online/api/public/v1/services/cards",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${process.env.OBPAY_SECRET_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      }
-    );
-
-    const result = await response.json();
-
-    if (!response.ok || !result.success) {
-      return res.status(response.status || 400).json({
-        success: false,
-        error: result.error || "Unable to create ObPay checkout.",
-      });
-    }
-
-    return res.status(200).json({
-      success: true,
-      reference: result.data.reference,
-      checkout_url: result.data.checkout_url,
-      status: result.data.status,
-      amount: result.data.amount,
-      currency: result.data.currency,
     });
 
   } catch (error) {
-    console.error("ObPay checkout error:", error.message);
+    console.error("Nylon Pay checkout error:", error.message);
 
     return res.status(500).json({
       success: false,
@@ -102,4 +141,4 @@ router.post("/checkout", async (req, res) => {
   }
 });
 
-module.exports = router;
+export default router;

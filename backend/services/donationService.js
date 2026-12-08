@@ -1,50 +1,98 @@
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
-  'http://localhost:5000'
-).replace(/\/+$/, '');
+  (import.meta.env.DEV ? "http://localhost:5000" : "")
+).replace(/\/+$/, "");
+
+// ==================================================
+// API REQUEST HELPER
+// ==================================================
 
 async function apiRequest(endpoint, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  });
+  let response;
+
+  try {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...options.headers,
+      },
+    });
+  } catch (error) {
+    console.error("Donation API connection error:", error);
+
+    throw new Error(
+      "Unable to connect to the donation server. Please try again."
+    );
+  }
 
   let data;
 
   try {
     data = await response.json();
   } catch {
-    throw new Error('The server returned an invalid response.');
+    throw new Error("The server returned an invalid response.");
   }
 
   if (!response.ok || data?.success === false) {
+    console.error("Donation API error:", {
+      status: response.status,
+      response: data,
+    });
+
     throw new Error(
       data?.message ||
       data?.error ||
-      'The request could not be completed. Please try again.'
+      `Payment request failed (${response.status}). Please try again.`
     );
   }
 
   return data;
 }
 
-/**
- * Creates a donation and starts the selected payment checkout.
- *
- * Supported methods:
- * - card: ObPay
- * - paypal: PayPal
- *
- * The backend is responsible for creating the donation record
- * and communicating with the payment provider.
- */
+// ==================================================
+// VALIDATION HELPERS
+// ==================================================
+
+function validateCheckoutUrl(url) {
+  if (typeof url !== "string" || !url.trim()) {
+    throw new Error(
+      "The payment provider did not return a checkout URL."
+    );
+  }
+
+  let parsedUrl;
+
+  try {
+    parsedUrl = new URL(url);
+  } catch {
+    throw new Error("The payment checkout URL is invalid.");
+  }
+
+  if (parsedUrl.protocol !== "https:") {
+    throw new Error(
+      "The payment provider returned an insecure checkout URL."
+    );
+  }
+
+  return parsedUrl.toString();
+}
+
+// ==================================================
+// CREATE DONATION CHECKOUT
+//
+// Supported payment methods:
+// 1. card   - Nylon Pay Visa / Mastercard
+// 2. paypal - PayPal
+//
+// Currency: USD
+// Frequency: One-time only
+// ==================================================
+
 export async function createDonationCheckout(donation) {
-  if (!donation || typeof donation !== 'object') {
-    throw new Error('Donation details are missing.');
+  if (!donation || typeof donation !== "object") {
+    throw new Error("Donation details are missing.");
   }
 
   const {
@@ -57,89 +105,173 @@ export async function createDonationCheckout(donation) {
     state,
     postalCode,
     amount,
-    currency = 'USD',
+    currency = "USD",
     cause,
     gift,
-    frequency = 'one-time',
     paymentMethod,
     message,
   } = donation;
 
+  // ----------------------------------------------
+  // VALIDATE DONOR DETAILS
+  // ----------------------------------------------
+
   if (!donorName?.trim()) {
-    throw new Error('Please enter your full name.');
+    throw new Error("Please enter your full name.");
   }
 
   if (!email?.trim()) {
-    throw new Error('Please enter your email address.');
+    throw new Error("Please enter your email address.");
   }
 
-  if (!Number.isFinite(Number(amount)) || Number(amount) < 0.5) {
-    throw new Error('Please enter a valid donation amount.');
+  const cleanEmail = email.trim().toLowerCase();
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error("Please enter a valid email address.");
   }
 
-  if (!['card', 'paypal'].includes(paymentMethod)) {
-    throw new Error('Please select a valid payment method.');
+  // ----------------------------------------------
+  // VALIDATE AMOUNT AND CURRENCY
+  // ----------------------------------------------
+
+  const donationAmount = Number(amount);
+
+  if (
+    !Number.isFinite(donationAmount) ||
+    donationAmount < 0.5
+  ) {
+    throw new Error(
+      "The minimum online donation is USD 0.50."
+    );
   }
 
-  if (!['one-time', 'monthly'].includes(frequency)) {
-    throw new Error('Please select a valid donation frequency.');
+  if (donationAmount > 1000000) {
+    throw new Error(
+      "The donation amount exceeds the allowed limit."
+    );
   }
+
+  if (String(currency).toUpperCase() !== "USD") {
+    throw new Error(
+      "Online donations through card and PayPal must use USD."
+    );
+  }
+
+  // ----------------------------------------------
+  // VALIDATE PAYMENT METHOD
+  // ----------------------------------------------
+
+  const cleanPaymentMethod = String(paymentMethod || "")
+    .trim()
+    .toLowerCase();
+
+  if (!["card", "paypal"].includes(cleanPaymentMethod)) {
+    throw new Error(
+      "Please select Visa/Mastercard or PayPal."
+    );
+  }
+
+  // ----------------------------------------------
+  // PREPARE DONATION PAYLOAD
+  // ----------------------------------------------
 
   const payload = {
     donorName: donorName.trim(),
-    email: email.trim().toLowerCase(),
-    phone: phone || '',
+    email: cleanEmail,
+    phone: phone?.trim() || "",
 
-    addressLine1: addressLine1 || '',
-    addressLine2: addressLine2 || '',
-    city: city || '',
-    state: state || '',
-    postalCode: postalCode || '',
+    addressLine1: addressLine1?.trim() || "",
+    addressLine2: addressLine2?.trim() || "",
+    city: city?.trim() || "",
+    state: state?.trim() || "",
+    postalCode: postalCode?.trim() || "",
 
-    amount: Number(amount),
-    currency,
-    cause: cause || '',
-    gift: gift || '',
-    frequency,
-    paymentMethod,
-    message: message || '',
+    amount: donationAmount,
+    currency: "USD",
+
+    cause: cause || gift || "",
+    gift: gift || "",
+    frequency: "one-time",
+
+    paymentMethod: cleanPaymentMethod,
+    message: message?.trim() || "",
   };
 
-  const result = await apiRequest('/api/payments/checkout', {
-    method: 'POST',
+  // ----------------------------------------------
+  // REQUEST CHECKOUT FROM BACKEND
+  // ----------------------------------------------
+
+  const result = await apiRequest("/api/payments/checkout", {
+    method: "POST",
     body: JSON.stringify(payload),
   });
 
-  // Support either a direct checkoutUrl or a nested data response.
+  // ----------------------------------------------
+  // EXTRACT PROVIDER CHECKOUT URL
+  // ----------------------------------------------
+
   const checkoutUrl =
     result?.checkoutUrl ||
     result?.data?.checkoutUrl;
 
   if (!checkoutUrl) {
+    console.error(
+      "Payment provider response did not contain checkoutUrl:",
+      result
+    );
+
     throw new Error(
-      'The server did not return a payment checkout URL.'
+      "The server did not return a payment checkout URL."
     );
   }
 
+  const validatedCheckoutUrl =
+    validateCheckoutUrl(checkoutUrl);
+
+  // Log the provider and hostname only.
+  // Never log the complete checkout URL.
+  let checkoutHost = "Unknown";
+
+  try {
+    checkoutHost = new URL(validatedCheckoutUrl).hostname;
+  } catch {
+    // URL was already validated above.
+  }
+
+  console.info("Donation checkout initialized:", {
+    paymentMethod: cleanPaymentMethod,
+    provider:
+      cleanPaymentMethod === "card"
+        ? "Nylon Pay"
+        : "PayPal",
+    checkoutHost,
+    reference: result?.reference || null,
+  });
+
   return {
     ...result,
-    checkoutUrl,
+    checkoutUrl: validatedCheckoutUrl,
   };
 }
 
-/**
- * Retrieves the status of a donation using its reference.
- * The backend should verify the transaction with the provider.
- */
-export async function getDonationStatus(reference) {
-  if (!reference) {
-    throw new Error('A donation reference is required.');
+// ==================================================
+// GET DONATION PAYMENT STATUS
+// ==================================================
+
+export async function getDonationPaymentStatus(reference) {
+  if (!reference?.trim()) {
+    throw new Error("A donation reference is required.");
   }
 
   return apiRequest(
-    `/api/payments/status/${encodeURIComponent(reference)}`,
+    `/api/payments/status/${encodeURIComponent(reference.trim())}`,
     {
-      method: 'GET',
+      method: "GET",
     }
   );
 }
+
+// Backward-compatible export if another component
+// still imports getDonationStatus.
+export const getDonationStatus =
+  getDonationPaymentStatus;
