@@ -5,8 +5,12 @@ import { createNylonPay } from "@nile-squad/nylonpay-ts";
 // NYLON PAY CONFIGURATION
 // ==================================================
 
-const DEFAULT_BASE_URL =
-  "https://api.nylonpay.com/api/services";
+const DEFAULT_BASE_URL = "https://api.nylonpay.com/api/services";
+const SUPPORTED_CURRENCY = "USD";
+
+// SDK minimum: 500 smallest currency units.
+// USD cents interpretation must be confirmed by Nylon Pay.
+const MINIMUM_AMOUNT_MINOR_UNITS = 500;
 
 function requireNylonPayConfig() {
   const apiKey = process.env.NYLONPAY_API_KEY;
@@ -27,9 +31,7 @@ function getNylonPayClient() {
   return createNylonPay({
     apiKey,
     apiSecret,
-
-    baseUrl:
-      process.env.NYLONPAY_BASE_URL || DEFAULT_BASE_URL,
+    baseUrl: process.env.NYLONPAY_BASE_URL || DEFAULT_BASE_URL,
 
     onError: (error) => {
       console.error(
@@ -55,10 +57,7 @@ function getResultValue(result, operation) {
     throw new Error(message);
   }
 
-  if (
-    result.value === undefined ||
-    result.value === null
-  ) {
+  if (result.value === undefined || result.value === null) {
     throw new Error(
       `Nylon Pay ${operation} returned an empty response.`
     );
@@ -68,7 +67,7 @@ function getResultValue(result, operation) {
 }
 
 function cleanText(value, fallback = "") {
-  return String(value || fallback).trim();
+  return String(value ?? fallback).trim();
 }
 
 function validateDonation(donation) {
@@ -82,7 +81,8 @@ function validateDonation(donation) {
 
   if (
     !Number.isFinite(amount) ||
-    amount <= 0
+    amount <= 0 ||
+    !Number.isSafeInteger(Math.round(amount * 100))
   ) {
     throw new Error(
       "A valid donation amount is required."
@@ -92,10 +92,31 @@ function validateDonation(donation) {
   return amount;
 }
 
-function validateEmail(email) {
+// ==================================================
+// USD AMOUNT CONVERSION
+// ==================================================
+
+function convertUsdToMinorUnits(amount) {
+  const minorUnits = Math.round(Number(amount) * 100);
+
   if (
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    !Number.isSafeInteger(minorUnits) ||
+    minorUnits < MINIMUM_AMOUNT_MINOR_UNITS
   ) {
+    throw new Error(
+      "Donation amount is below the supported Nylon Pay minimum."
+    );
+  }
+
+  return minorUnits;
+}
+
+// ==================================================
+// VALIDATION HELPERS
+// ==================================================
+
+function validateEmail(email) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error(
       "A valid customer email is required for card checkout."
     );
@@ -105,10 +126,7 @@ function validateEmail(email) {
 }
 
 function validateCheckoutUrl(url) {
-  if (
-    typeof url !== "string" ||
-    !url.trim()
-  ) {
+  if (typeof url !== "string" || !url.trim()) {
     throw new Error(
       "Nylon Pay did not return a checkout URL."
     );
@@ -131,34 +149,6 @@ function validateCheckoutUrl(url) {
   }
 
   return parsedUrl.toString();
-}
-
-function getFrontendUrl() {
-  const frontendUrl = (
-    process.env.FRONTEND_URL ||
-    "http://localhost:5173"
-  ).replace(/\/+$/, "");
-
-  let parsedUrl;
-
-  try {
-    parsedUrl = new URL(frontendUrl);
-  } catch {
-    throw new Error(
-      "FRONTEND_URL is not a valid URL."
-    );
-  }
-
-  if (
-    process.env.NODE_ENV === "production" &&
-    parsedUrl.protocol !== "https:"
-  ) {
-    throw new Error(
-      "FRONTEND_URL must use HTTPS in production."
-    );
-  }
-
-  return frontendUrl;
 }
 
 function getIdentifier(reference, identifierType) {
@@ -184,54 +174,61 @@ function getIdentifier(reference, identifierType) {
 
 // ==================================================
 // CREATE NYLON PAY CARD CHECKOUT
-// Visa / Mastercard hosted checkout
+// VISA / MASTERCARD HOSTED CHECKOUT
 // ==================================================
 
 export async function createNylonPayCheckout(donation) {
-  const amount = validateDonation(donation);
-
-  // The current donation controller uses USD.
-  // Do not assume other currencies are enabled on
-  // your particular Nylon Pay merchant account.
+  const donationAmount = validateDonation(donation);
 
   const currency = cleanText(
     donation.currency,
-    "USD"
+    SUPPORTED_CURRENCY
   ).toUpperCase();
 
-  if (currency !== "USD") {
+  if (currency !== SUPPORTED_CURRENCY) {
     throw new Error(
-      "Card donations must use USD."
+      "Nylon Pay card donations must use USD."
     );
   }
+
+  const amount = convertUsdToMinorUnits(donationAmount);
 
   const customerEmail = validateEmail(
     cleanText(donation.email).toLowerCase()
   );
 
-  const frontendUrl = getFrontendUrl();
+  const customerName = cleanText(
+    donation.full_name ||
+    donation.donor_name ||
+    donation.donorName,
+    "Donor"
+  );
 
-  const client = getNylonPayClient();
+  const customerPhone = cleanText(donation.phone);
 
   const description = cleanText(
     donation.cause,
     "Donation to The Web Initiative Limited"
   ).slice(0, 127);
 
-  const donationReference = String(
-    donation.reference
-  );
+  const donationReference = String(donation.reference);
 
-  // --------------------------------------------------
+  const client = getNylonPayClient();
+
+  // ==================================================
   // CREATE HOSTED INVOICE
-  // --------------------------------------------------
+  // ==================================================
 
-  const result = await client.createInvoice({
+  const invoiceInput = {
     amount,
     currency,
+    customerEmail,
+    customerName,
 
     description:
       `Donation ${donationReference} - ${description}`,
+
+    merchantReference: donationReference,
 
     items: [
       {
@@ -241,11 +238,26 @@ export async function createNylonPayCheckout(donation) {
       },
     ],
 
-    redirectUrl:
-      `${frontendUrl}/donate?payment=pending&reference=${encodeURIComponent(
-        donationReference
-      )}`,
+    metadata: {
+      donationId: String(donation.id),
+      donationReference,
+      organization: "The Web Initiative Ltd",
+    },
+  };
+
+  if (customerPhone) {
+    invoiceInput.customerPhone = customerPhone;
+  }
+
+  console.log("NYLON PAY INVOICE REQUEST:", {
+    currency,
+    amount,
+    donationAmountUsd: donationAmount,
+    customerEmail,
+    merchantReference: donationReference,
   });
+
+  const result = await client.createInvoice(invoiceInput);
 
   const invoice = getResultValue(
     result,
@@ -262,34 +274,23 @@ export async function createNylonPayCheckout(donation) {
     );
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // VALIDATE CHECKOUT URL
-  // --------------------------------------------------
+  // ==================================================
 
-  const checkoutUrl = validateCheckoutUrl(
-    invoice.url
-  );
+  const checkoutUrl = validateCheckoutUrl(invoice.url);
 
-  // --------------------------------------------------
+  // ==================================================
   // IDENTIFY NYLON PAY INVOICE
-  // --------------------------------------------------
+  // ==================================================
 
   let providerReference = null;
   let providerReferenceType = null;
 
-  if (
-    invoice.reference &&
-    String(invoice.reference).trim()
-  ) {
-    providerReference = String(
-      invoice.reference
-    );
-
+  if (invoice.reference && String(invoice.reference).trim()) {
+    providerReference = String(invoice.reference);
     providerReferenceType = "reference";
-  } else if (
-    invoice.id ||
-    invoice.invoiceId
-  ) {
+  } else if (invoice.id || invoice.invoiceId) {
     providerReference = String(
       invoice.id || invoice.invoiceId
     );
@@ -303,20 +304,18 @@ export async function createNylonPayCheckout(donation) {
     );
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // CHECKOUT DIAGNOSTICS
-  // --------------------------------------------------
-
-  const checkoutHost = new URL(
-    checkoutUrl
-  ).hostname;
+  // ==================================================
 
   console.log("NYLON PAY CHECKOUT CREATED:", {
     provider: "nylonpay",
     invoiceId: invoice.id || null,
     invoiceReference: invoice.reference || null,
     providerReferenceType,
-    checkoutHost,
+    checkoutHost: new URL(checkoutUrl).hostname,
+    currency,
+    amountInMinorUnits: amount,
     customerEmail,
   });
 
@@ -331,7 +330,6 @@ export async function createNylonPayCheckout(donation) {
 
 // ==================================================
 // VERIFY NYLON PAY TRANSACTION
-// Supports provider transaction ID or reference
 // ==================================================
 
 export async function verifyNylonPayTransaction(
@@ -350,9 +348,7 @@ export async function verifyNylonPayTransaction(
       ? { id: identifier }
       : { reference: identifier };
 
-  const result = await client.getTransaction(
-    lookup
-  );
+  const result = await client.getTransaction(lookup);
 
   const transaction = getResultValue(
     result,
@@ -392,9 +388,7 @@ export async function getNylonPayStatus(
       ? { id: identifier }
       : { reference: identifier };
 
-  const result = await client.getStatus(
-    lookup
-  );
+  const result = await client.getStatus(lookup);
 
   return getResultValue(
     result,
@@ -404,7 +398,6 @@ export async function getNylonPayStatus(
 
 // ==================================================
 // VERIFY NYLON PAY WEBHOOK SIGNATURE
-// Uses the original raw request body
 // ==================================================
 
 export async function verifyNylonPayWebhookSignature({
@@ -417,17 +410,18 @@ export async function verifyNylonPayWebhookSignature({
 
   const { apiSecret } = requireNylonPayConfig();
 
-  // Accept only the original raw request body.
   if (
     !Buffer.isBuffer(payload) &&
-    typeof payload !== "string"
+    typeof payload !== "string" &&
+    !(payload instanceof Uint8Array)
   ) {
     return false;
   }
 
-  const rawPayload = Buffer.isBuffer(payload)
-    ? payload.toString("utf8")
-    : payload;
+  const rawPayload =
+    typeof payload === "string"
+      ? payload
+      : Buffer.from(payload).toString("utf8");
 
   if (!rawPayload) {
     return false;
