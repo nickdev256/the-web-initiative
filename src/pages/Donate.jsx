@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import {
   ArrowRight,
@@ -26,6 +26,8 @@ import {
 
 import Navbar from '../components/Navbar.jsx';
 import Footer from '../components/Footer.jsx';
+import Campaign from '../components/Campaign.jsx';
+import { campaign } from '../data/campaign.js';
 import { scrollToElement } from '../components/smoothScroll.js';
 import { CONTACT_EMAIL } from '../config.js';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
@@ -311,6 +313,11 @@ export default function Donate() {
   const [optionId, setOptionId] = useState('sickle-cell-1');
   const [customAmount, setCustomAmount] = useState('');
 
+  // True when giving to the fundraising campaign (src/data/campaign.js)
+  const [forCampaign, setForCampaign] = useState(false);
+
+  const location = useLocation();
+
   // Donations are one-time only.
   const frequency = 'Once';
 
@@ -496,9 +503,12 @@ export default function Donate() {
     ? `Other amount (${programme.label})`
     : selectedOption?.label;
 
-  // The donation is associated with the selected programme.
-  const causeText = programme.label;
-  const giftLabel = giftText;
+  // What the gift is for, sent with the donation: the campaign when
+  // giving to it, otherwise the selected programme
+  const causeText = forCampaign ? campaign.title : programme.label;
+  const giftLabel = forCampaign
+    ? `${campaign.title} (${amountLabel || 'amount'})`
+    : giftText;
 
   const method = paymentMethods.find(
     (item) => item.id === paymentMethod
@@ -514,12 +524,38 @@ export default function Donate() {
   // FORM HELPERS
   // --------------------------------------------------
 
+  // Give to the fundraising campaign: amount typed in, form in view
+  function giveToCampaign(amount) {
+    setForCampaign(true);
+    setStep('amount');
+    setError('');
+    if (amount) setCustomAmount(String(amount));
+    const widget = widgetRef.current;
+    if (widget) {
+      scrollToElement(widget);
+      window.setTimeout(
+        () => widget.querySelector('.donate-other input')?.focus({ preventScroll: true }),
+        700
+      );
+    }
+  }
+
+  // Links from the Home page campaign: /donate?campaign=medical-camps&amount=50
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('campaign') !== campaign.id) return;
+    const amount = Number(params.get('amount'));
+    setForCampaign(true);
+    if (Number.isFinite(amount) && amount > 0) setCustomAmount(String(amount));
+  }, [location.search]);
+
   function chooseProgramme(id) {
     if (id !== programmeId) {
       setTabSwitched(true);
     }
 
     setProgrammeId(id);
+    setForCampaign(false);
     setOptionId(firstOptionFor(id));
     setCustomAmount('');
     setStep('amount');
@@ -528,6 +564,7 @@ export default function Donate() {
 
   function chooseOption(option) {
     setOptionId(option.id);
+    setForCampaign(false);
     setProgrammeId(option.programme);
     setCustomAmount('');
     setError('');
@@ -964,6 +1001,8 @@ Please send me your official payment details.`
               </span>
             </div>
 
+            <Campaign variant="compact" onGive={() => giveToCampaign()} />
+
             <div className="donate-card">
               {/* PROGRAMME INFORMATION */}
 
@@ -1056,6 +1095,18 @@ Please send me your official payment details.`
                         One-time donation
                       </button>
                     </div>
+
+                    {forCampaign && (
+                      <div className="donate-campaign-note">
+                        <span>
+                          Giving to the <strong>{campaign.title.toLowerCase()}</strong>.
+                          Type any amount below.
+                        </span>
+                        <button type="button" onClick={() => setForCampaign(false)}>
+                          Change
+                        </button>
+                      </div>
+                    )}
 
                     <div
                       className="donate-amounts"
