@@ -1,14 +1,16 @@
 
 import { timedFetch } from "../utils/helpers.js";
 
-// --------------------------------------------------
+// ==================================================
 // PAYPAL CONFIGURATION
-// --------------------------------------------------
+// ==================================================
 
 const PAYPAL_BASE_URL = (
   process.env.PAYPAL_BASE_URL ||
   "https://api-m.sandbox.paypal.com"
 ).replace(/\/+$/, "");
+
+const SUPPORTED_CURRENCY = "USD";
 
 function requirePaypalConfig() {
   const clientId = process.env.PAYPAL_CLIENT_ID;
@@ -23,6 +25,55 @@ function requirePaypalConfig() {
   return { clientId, clientSecret };
 }
 
+function getRequiredUrl(value, name) {
+  if (!value) {
+    throw new Error(`${name} is missing.`);
+  }
+
+  let parsedUrl;
+
+  try {
+    parsedUrl = new URL(value);
+  } catch {
+    throw new Error(`${name} is not a valid URL.`);
+  }
+
+  if (
+    process.env.NODE_ENV === "production" &&
+    parsedUrl.protocol !== "https:"
+  ) {
+    throw new Error(`${name} must use HTTPS in production.`);
+  }
+
+  return parsedUrl.toString().replace(/\/+$/, "");
+}
+
+function validateAmount(value) {
+  const amount = Number(value);
+
+  if (
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    !Number.isInteger(Math.round(amount * 100))
+  ) {
+    throw new Error("Invalid PayPal donation amount.");
+  }
+
+  return Number(amount.toFixed(2));
+}
+
+function validateCurrency(value) {
+  const currency = String(value || SUPPORTED_CURRENCY)
+    .trim()
+    .toUpperCase();
+
+  if (currency !== SUPPORTED_CURRENCY) {
+    throw new Error("PayPal donations must use USD.");
+  }
+
+  return currency;
+}
+
 async function readResponse(response) {
   const text = await response.text();
 
@@ -35,9 +86,9 @@ async function readResponse(response) {
   }
 }
 
-// --------------------------------------------------
+// ==================================================
 // GET PAYPAL ACCESS TOKEN
-// --------------------------------------------------
+// ==================================================
 
 async function getPaypalAccessToken() {
   const { clientId, clientSecret } = requirePaypalConfig();
@@ -63,7 +114,10 @@ async function getPaypalAccessToken() {
   if (!response.ok || !data.access_token) {
     console.error("PayPal authentication failed:", {
       status: response.status,
-      message: data.error_description || data.error,
+      message:
+        data.error_description ||
+        data.error ||
+        "Authentication failed.",
     });
 
     throw new Error("Unable to authenticate with PayPal.");
@@ -72,42 +126,36 @@ async function getPaypalAccessToken() {
   return data.access_token;
 }
 
-// --------------------------------------------------
+// ==================================================
 // CREATE PAYPAL DONATION CHECKOUT
-// --------------------------------------------------
+// ==================================================
 
 export async function createPaypalOrder(donation) {
   if (!donation?.reference || !donation?.id) {
-    throw new Error("Donation reference or ID is missing.");
-  }
-
-  const frontendUrl = process.env.FRONTEND_URL;
-  const backendUrl = process.env.BACKEND_URL;
-
-  if (!frontendUrl || !backendUrl) {
-    throw new Error("Frontend or backend URL is missing.");
-  }
-
-  const amount = Number(donation.amount);
-
-  if (!Number.isFinite(amount) || amount <= 0) {
-    throw new Error("Invalid donation amount.");
-  }
-
-  const currency = String(
-    donation.currency || "USD"
-  ).toUpperCase();
-
-  if (currency !== "USD") {
     throw new Error(
-      "This PayPal checkout currently supports USD only."
+      "Donation reference or ID is missing."
     );
   }
 
+  const frontendUrl = getRequiredUrl(
+    process.env.FRONTEND_URL,
+    "FRONTEND_URL"
+  );
+
+  const backendUrl = getRequiredUrl(
+    process.env.BACKEND_URL,
+    "BACKEND_URL"
+  );
+
+  const amount = validateAmount(donation.amount);
+  const currency = validateCurrency(donation.currency);
+
   const accessToken = await getPaypalAccessToken();
 
-  const cleanFrontendUrl = frontendUrl.replace(/\/+$/, "");
-  const cleanBackendUrl = backendUrl.replace(/\/+$/, "");
+  const description = String(
+    donation.cause ||
+      "Donation to The Web Initiative Limited"
+  ).trim().slice(0, 127);
 
   const response = await timedFetch(
     `${PAYPAL_BASE_URL}/v2/checkout/orders`,
@@ -123,14 +171,11 @@ export async function createPaypalOrder(donation) {
 
         purchase_units: [
           {
-            reference_id: donation.reference,
+            reference_id: String(donation.reference),
             custom_id: String(donation.id),
-            invoice_id: donation.reference,
+            invoice_id: String(donation.reference),
 
-            description: String(
-              donation.cause ||
-                "Donation to The Web Initiative Limited"
-            ).slice(0, 127),
+            description,
 
             amount: {
               currency_code: currency,
@@ -144,8 +189,12 @@ export async function createPaypalOrder(donation) {
             experience_context: {
               brand_name: "THE WEB INITIATIVE LIMITED",
               user_action: "PAY_NOW",
-              return_url: `${cleanBackendUrl}/api/payments/paypal/return`,
-              cancel_url: `${cleanFrontendUrl}/donate?payment=cancelled`,
+
+              return_url:
+                `${backendUrl}/api/payments/paypal/return`,
+
+              cancel_url:
+                `${frontendUrl}/donate?payment=cancelled`,
             },
           },
         },
@@ -176,15 +225,38 @@ export async function createPaypalOrder(donation) {
     );
   }
 
+  let checkoutUrl;
+
+  try {
+    checkoutUrl = new URL(approvalLink.href);
+  } catch {
+    throw new Error(
+      "PayPal returned an invalid checkout URL."
+    );
+  }
+
+  if (checkoutUrl.protocol !== "https:") {
+    throw new Error(
+      "PayPal returned an insecure checkout URL."
+    );
+  }
+
+  console.log("PAYPAL CHECKOUT CREATED:", {
+    orderId: data.id,
+    donationReference: donation.reference,
+    currency,
+    amount,
+  });
+
   return {
     orderId: data.id,
-    checkoutUrl: approvalLink.href,
+    checkoutUrl: checkoutUrl.toString(),
   };
 }
 
-// --------------------------------------------------
+// ==================================================
 // CAPTURE APPROVED PAYPAL PAYMENT
-// --------------------------------------------------
+// ==================================================
 
 export async function capturePaypalOrder(orderId) {
   if (!orderId) {
@@ -220,7 +292,9 @@ export async function capturePaypalOrder(orderId) {
   }
 
   const purchaseUnit = data.purchase_units?.[0];
-  const capture = purchaseUnit?.payments?.captures?.[0];
+
+  const capture =
+    purchaseUnit?.payments?.captures?.[0];
 
   if (!capture) {
     throw new Error(
@@ -239,9 +313,9 @@ export async function capturePaypalOrder(orderId) {
   };
 }
 
-// --------------------------------------------------
+// ==================================================
 // VERIFY PAYPAL WEBHOOK
-// --------------------------------------------------
+// ==================================================
 
 export async function verifyPaypalWebhook(
   headers,
@@ -264,7 +338,7 @@ export async function verifyPaypalWebhook(
   ];
 
   for (const header of requiredHeaders) {
-    if (!headers[header]) {
+    if (!headers?.[header]) {
       return false;
     }
   }
@@ -282,9 +356,12 @@ export async function verifyPaypalWebhook(
       body: JSON.stringify({
         auth_algo: headers["paypal-auth-algo"],
         cert_url: headers["paypal-cert-url"],
-        transmission_id: headers["paypal-transmission-id"],
-        transmission_sig: headers["paypal-transmission-sig"],
-        transmission_time: headers["paypal-transmission-time"],
+        transmission_id:
+          headers["paypal-transmission-id"],
+        transmission_sig:
+          headers["paypal-transmission-sig"],
+        transmission_time:
+          headers["paypal-transmission-time"],
         webhook_id: webhookId,
         webhook_event: webhookEvent,
       }),

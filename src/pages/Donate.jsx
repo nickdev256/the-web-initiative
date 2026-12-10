@@ -123,16 +123,28 @@ const amountOptions = [
 // PAYMENT METHODS
 // --------------------------------------------------
 
-// Card payments are processed by Nylon Pay through
-// its hosted Visa / Mastercard checkout page.
-
 const CARD_PAYMENTS_ENABLED = true;
+const PAYPAL_PAYMENTS_ENABLED = true;
 
 const paymentMethods = [
-  {
-    id: 'card',
-    name: 'Visa / Mastercard',
-  },
+  ...(CARD_PAYMENTS_ENABLED
+    ? [
+        {
+          id: 'card',
+          name: 'Visa / Mastercard',
+        },
+      ]
+    : []),
+
+  ...(PAYPAL_PAYMENTS_ENABLED
+    ? [
+        {
+          id: 'paypal',
+          name: 'PayPal',
+        },
+      ]
+    : []),
+
   {
     id: 'bank-transfer',
     name: 'Bank Transfer',
@@ -153,6 +165,17 @@ function PaymentBrand({ id }) {
           <span />
           <span />
         </span>
+      </span>
+    );
+  }
+
+  if (id === 'paypal') {
+    return (
+      <span
+        className="donate-brand donate-brand-paypal"
+        aria-hidden="true"
+      >
+        <strong>PayPal</strong>
       </span>
     );
   }
@@ -186,7 +209,7 @@ const givingSteps = [
   {
     icon: LockKeyhole,
     title: 'Pay your way',
-    text: 'Enter your donor details and complete your gift using Visa, Mastercard or Bank Transfer.',
+    text: 'Enter your donor details and complete your gift using Visa, Mastercard, PayPal or Bank Transfer.',
   },
   {
     icon: Pill,
@@ -203,12 +226,12 @@ const faqs = [
   {
     question: 'How do I pay?',
     answer:
-      'Choose your gift, enter your donor details and select Visa or Mastercard to continue to the secure Nylon Pay checkout. You can also choose Bank Transfer to view our Equity Bank account details.',
+      'Choose your gift, enter your donor details and select Visa or Mastercard to continue to the secure ObPay checkout. You can also choose PayPal to complete your donation through PayPal, or choose Bank Transfer to view our Equity Bank account details.',
   },
   {
     question: 'Which payment methods are available?',
     answer:
-      'You can pay using Visa or Mastercard through Nylon Pay, or make a bank transfer to our Equity Bank account.',
+      'You can pay using Visa or Mastercard through ObPay, PayPal, or make a bank transfer to our Equity Bank account.',
   },
   {
     question: 'Are donations one-time?',
@@ -454,7 +477,7 @@ export default function Donate() {
     : selectedOption?.amount;
 
   const amountIsValid =
-    Number.isFinite(selectedAmount) && selectedAmount > 0;
+    Number.isFinite(selectedAmount) && selectedAmount >= 0.50;
 
   const amountLabel = amountIsValid
     ? `$${selectedAmount.toLocaleString('en-US', {
@@ -658,7 +681,7 @@ Please send me your official payment details.`
   }
 
   // --------------------------------------------------
-  // CREATE NYLON PAY CHECKOUT
+  // CREATE OBPay / PAYPAL CHECKOUT
   // --------------------------------------------------
 
   async function handleDonate(event) {
@@ -687,36 +710,40 @@ Please send me your official payment details.`
 
     if (!paymentMethod) {
       return setError(
-        'Please choose how you would like to pay: Bank Transfer or Visa / Mastercard.'
+        'Please choose how you would like to pay: Visa / Mastercard, PayPal or Bank Transfer.'
       );
     }
 
     // Bank transfer is handled separately.
-    // It does not use the Nylon Pay checkout.
+    // It does not use the online payment checkout.
 
     if (paymentMethod === 'bank-transfer') {
       setShowBankModal(true);
       return;
     }
 
-    // Only card payments are processed through Nylon Pay.
+    // Online payments are handled by the backend.
+    // Card payments use ObPay; PayPal uses PayPal checkout.
 
-    if (paymentMethod !== 'card') {
+    if (!['card', 'paypal'].includes(paymentMethod)) {
       return setError('Please select a valid payment method.');
     }
 
-    // Billing address validation for card payments.
+    // Billing address is required for card payments only.
+    // PayPal collects the payer's payment details on its own checkout.
 
-    if (!donor.addressLine1.trim()) {
-      return setError('Please enter your billing address.');
-    }
+    if (paymentMethod === 'card') {
+      if (!donor.addressLine1.trim()) {
+        return setError('Please enter your billing address.');
+      }
 
-    if (!donor.city.trim()) {
-      return setError('Please enter your city.');
-    }
+      if (!donor.city.trim()) {
+        return setError('Please enter your city.');
+      }
 
-    if (!donor.state.trim()) {
-      return setError('Please enter your state or region.');
+      if (!donor.state.trim()) {
+        return setError('Please enter your state or region.');
+      }
     }
 
     setLoading(true);
@@ -740,8 +767,8 @@ Please send me your official payment details.`
         gift: giftLabel,
         frequency: 'one-time',
 
-        // The backend maps "card" to Nylon Pay.
-        paymentMethod: 'card',
+        // The backend maps "card" to ObPay and "paypal" to PayPal.
+        paymentMethod,
 
         message: donor.message.trim(),
       });
@@ -754,7 +781,7 @@ Please send me your official payment details.`
 
       if (!checkoutUrl) {
         throw new Error(
-          'Nylon Pay did not return a checkout link. Please try again.'
+          'The payment provider did not return a checkout link. Please try again.'
         );
       }
 
@@ -767,9 +794,7 @@ Please send me your official payment details.`
         );
       }
 
-      // The backend creates the Nylon Pay invoice and returns
-      // its hosted checkout URL. Redirect the donor to that URL.
-
+      // Redirect the donor to the hosted checkout page.
       window.location.assign(parsedCheckoutUrl.href);
     } catch (err) {
       const message = err?.message || '';
@@ -1062,7 +1087,7 @@ Please send me your official payment details.`
 
                       <input
                         type="number"
-                        min="1"
+                        min="0.50"
                         step="0.01"
                         inputMode="decimal"
                         placeholder="Other"
@@ -1500,7 +1525,7 @@ Please send me your official payment details.`
                         document.body
                       )}
 
-                    {/* NYLON PAY CHECKOUT INFORMATION */}
+                    {/* OBPay CHECKOUT INFORMATION */}
 
                     {paymentMethod === 'card' && (
                       <section
@@ -1517,10 +1542,33 @@ Please send me your official payment details.`
 
                         <p className="donate-card-provider-note">
                           After you click Donate, you will be redirected
-                          to the secure Nylon Pay hosted checkout page.
+                          to the secure ObPay hosted checkout page.
                           Enter your card details directly on that page.
                           This website does not collect or store your
                           card number, CVC or expiry date.
+                        </p>
+                      </section>
+                    )}
+
+                    {/* PAYPAL CHECKOUT INFORMATION */}
+
+                    {paymentMethod === 'paypal' && (
+                      <section
+                        className="donate-card-entry"
+                        aria-label="Secure PayPal payment information"
+                      >
+                        <div className="donate-card-entry-heading">
+                          <LockKeyhole size={16} aria-hidden="true" />
+
+                          <span>Secure PayPal payment</span>
+                        </div>
+
+                        <p className="donate-card-provider-note">
+                          After you click Donate, you will be redirected
+                          to PayPal to sign in and approve your donation.
+                          Your PayPal password and payment details are
+                          entered directly on PayPal. This website does
+                          not collect or store them.
                         </p>
                       </section>
                     )}
@@ -1650,7 +1698,8 @@ Please send me your official payment details.`
                       </p>
                     )}
 
-                    {offline && paymentMethod === 'card' ? (
+                    {offline &&
+                    ['card', 'paypal'].includes(paymentMethod) ? (
                       <div className="donate-offline" role="status">
                         <p>
                           Online payment isn’t available just yet.
@@ -1687,7 +1736,9 @@ Please send me your official payment details.`
                               aria-hidden="true"
                             />
 
-                            Connecting to Nylon Pay...
+                            {paymentMethod === 'paypal'
+                              ? 'Connecting to PayPal...'
+                              : 'Connecting to ObPay...'}
                           </>
                         ) : (
                           <>
@@ -1707,8 +1758,8 @@ Please send me your official payment details.`
                 <p className="donate-widget-foot">
                   <LockKeyhole size={16} aria-hidden="true" />
 
-                  {CARD_PAYMENTS_ENABLED
-                    ? 'Visa, Mastercard through Nylon Pay and Bank Transfer options are available.'
+                  {CARD_PAYMENTS_ENABLED || PAYPAL_PAYMENTS_ENABLED
+                    ? 'Visa and Mastercard through ObPay, PayPal, and Bank Transfer options are available.'
                     : 'Give securely by Bank Transfer to our Equity Bank account.'}
                 </p>
               </div>

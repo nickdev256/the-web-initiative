@@ -2,7 +2,8 @@
 // ==================================================
 // THE WEB INITIATIVE LTD
 // DONATION PAYMENT SERVICE
-// Nylon Pay + PayPal
+// ObPay - Visa / Mastercard
+// PayPal - International payments
 // ==================================================
 
 // --------------------------------------------------
@@ -15,17 +16,48 @@ const API_URL = (
 ).replace(/\/+$/, "");
 
 // --------------------------------------------------
-// RESPONSE HANDLER
+// RESPONSE HELPERS
 // --------------------------------------------------
+
+function extractReference(result) {
+  return (
+    result?.reference ||
+    result?.data?.reference ||
+    result?.donation?.reference ||
+    result?.data?.donation?.reference ||
+    null
+  );
+}
+
+function createPaymentError(message, details = {}) {
+  const error = new Error(message);
+
+  error.reference = details.reference || null;
+  error.paymentStatus = details.paymentStatus || null;
+  error.responseData = details.responseData || null;
+  error.httpStatus = details.httpStatus || null;
+
+  return error;
+}
 
 async function parseResponse(response) {
   const result = await response.json().catch(() => ({}));
 
   if (!response.ok || result.success === false) {
-    throw new Error(
+    throw createPaymentError(
       result.message ||
         result.error ||
-        `Payment server returned error ${response.status}.`
+        `Payment server returned error ${response.status}.`,
+      {
+        reference: extractReference(result),
+        paymentStatus:
+          result.paymentStatus ||
+          result.payment_status ||
+          result.status ||
+          null,
+        responseData: result,
+        httpStatus: response.status,
+      }
     );
   }
 
@@ -33,21 +65,7 @@ async function parseResponse(response) {
 }
 
 // --------------------------------------------------
-// EXTRACT CHECKOUT URL
-// --------------------------------------------------
-
-function extractCheckoutUrl(result) {
-  return (
-    result?.checkoutUrl ||
-    result?.checkout_url ||
-    result?.data?.checkoutUrl ||
-    result?.data?.checkout_url ||
-    null
-  );
-}
-
-// --------------------------------------------------
-// VALIDATE CHECKOUT URL
+// CHECKOUT URL VALIDATION
 // --------------------------------------------------
 
 function validateCheckoutUrl(url) {
@@ -73,6 +91,12 @@ function validateCheckoutUrl(url) {
     );
   }
 
+  if (parsedUrl.username || parsedUrl.password) {
+    throw new Error(
+      "The payment server returned an unsafe checkout link."
+    );
+  }
+
   return parsedUrl.toString();
 }
 
@@ -81,20 +105,21 @@ function validateCheckoutUrl(url) {
 // --------------------------------------------------
 
 export async function createDonationCheckout(data) {
-  // Check backend configuration.
   if (!API_URL) {
     throw new Error(
       "Backend API URL is not configured. Check VITE_API_URL."
     );
   }
 
-  // Validate donation information.
   if (!data || typeof data !== "object") {
     throw new Error("Donation information is missing.");
   }
 
-  // Only support the selected online payment providers.
-  if (!["card", "paypal"].includes(data.paymentMethod)) {
+  const paymentMethod = String(
+    data.paymentMethod || ""
+  ).trim().toLowerCase();
+
+  if (!["card", "paypal"].includes(paymentMethod)) {
     throw new Error(
       "Please select Visa/Mastercard or PayPal."
     );
@@ -110,8 +135,15 @@ export async function createDonationCheckout(data) {
 
   const amount = Number(data.amount);
 
-  if (!Number.isFinite(amount) || amount <= 0) {
-    throw new Error("Please enter a valid donation amount.");
+  if (
+    !Number.isFinite(amount) ||
+    amount < 0.50 ||
+    amount > 1000000 ||
+    Math.round(amount * 100) !== amount * 100
+  ) {
+    throw new Error(
+      "Please enter a valid donation amount. The minimum online donation is USD 0.50."
+    );
   }
 
   const currency = String(data.currency || "")
@@ -124,7 +156,6 @@ export async function createDonationCheckout(data) {
     );
   }
 
-  // Prepare the request.
   const donationPayload = {
     donorName: data.donorName.trim(),
     email: data.email.trim(),
@@ -139,12 +170,18 @@ export async function createDonationCheckout(data) {
     amount: Number(amount.toFixed(2)),
     currency: "USD",
 
-    cause: data.cause || "General donation",
-    gift: data.gift || data.cause || "General donation",
+    cause:
+      data.cause ||
+      data.gift ||
+      "General donation",
+
+    gift:
+      data.gift ||
+      data.cause ||
+      "General donation",
 
     frequency: "one-time",
-
-    paymentMethod: data.paymentMethod,
+    paymentMethod,
 
     message: data.message || "",
   };
@@ -166,33 +203,37 @@ export async function createDonationCheckout(data) {
 
     const result = await parseResponse(response);
 
-    // Extract checkout URL from supported response formats.
-    const checkoutUrl = validateCheckoutUrl(
-      extractCheckoutUrl(result)
-    );
+    const reference = extractReference(result);
 
-    // Extract donation reference.
-    const reference =
-      result?.reference ||
-      result?.data?.reference ||
-      result?.donation?.reference ||
-      result?.data?.donation?.reference ||
-      null;
+    const checkoutUrl = validateCheckoutUrl(
+      result?.checkoutUrl ||
+        result?.checkout_url ||
+        result?.data?.checkoutUrl ||
+        result?.data?.checkout_url
+    );
 
     return {
       ...result,
       checkoutUrl,
       reference,
+      provider:
+        result.provider ||
+        (paymentMethod === "paypal" ? "paypal" : "obpay"),
     };
+
   } catch (error) {
     console.error(
-      "Donation checkout request failed:",
+      `${paymentMethod} donation checkout failed:`,
       error
     );
 
+    if (error.reference || error.paymentStatus) {
+      throw error;
+    }
+
     if (error instanceof TypeError) {
-      throw new Error(
-        "Cannot connect to the payment server. Please check your internet connection or try again."
+      throw createPaymentError(
+        "We could not confirm the checkout request. Please do not submit another donation immediately. If a payment reference was displayed, use it to check the payment status."
       );
     }
 
@@ -211,16 +252,16 @@ export async function getDonationPaymentStatus(reference) {
     );
   }
 
-  if (!reference || !String(reference).trim()) {
-    throw new Error(
-      "Donation reference is missing."
-    );
+  const cleanReference = String(reference || "").trim();
+
+  if (!cleanReference) {
+    throw new Error("Donation reference is missing.");
   }
 
   try {
     const response = await fetch(
       `${API_URL}/api/payments/status/${encodeURIComponent(
-        String(reference).trim()
+        cleanReference
       )}`,
       {
         method: "GET",
@@ -243,15 +284,16 @@ export async function getDonationPaymentStatus(reference) {
     }
 
     return result;
+
   } catch (error) {
     console.error(
-      "Payment status request failed:",
+      "Donation payment status request failed:",
       error
     );
 
     if (error instanceof TypeError) {
       throw new Error(
-        "Cannot connect to the payment server."
+        "Cannot connect to the payment server. Please check your internet connection."
       );
     }
 
