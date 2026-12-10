@@ -177,7 +177,8 @@ function PaymentBrand({ id }) {
         className="donate-brand donate-brand-paypal"
         aria-hidden="true"
       >
-        <strong>PayPal</strong>
+        <strong>Pay</strong>
+        <strong>Pal</strong>
       </span>
     );
   }
@@ -321,7 +322,7 @@ export default function Donate() {
   // Monthly or one-time ('Once'). Monthly gifts are paid with PayPal
   // (automatic monthly billing) or Bank Transfer (a standing order);
   // Visa / Mastercard through ObPay is one-time only.
-  const [frequency, setFrequency] = useState('Monthly');
+  const [frequency, setFrequency] = useState('Once');
 
   const [step, setStep] = useState('amount');
 
@@ -339,7 +340,7 @@ export default function Donate() {
 
   const [phoneCountry, setPhoneCountry] = useState('US');
 
-  const [paymentMethod, setPaymentMethod] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('card');
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -510,9 +511,15 @@ export default function Donate() {
       ? paymentMethods.filter((item) => item.id !== 'card')
       : paymentMethods;
 
+  // Visa / Mastercard is the first choice for one-time gifts; it is
+  // not offered for monthly gifts
   useEffect(() => {
     if (frequency === 'Monthly' && paymentMethod === 'card') {
       setPaymentMethod('');
+    }
+
+    if (frequency === 'Once' && paymentMethod === '') {
+      setPaymentMethod('card');
     }
   }, [frequency, paymentMethod]);
 
@@ -1313,7 +1320,7 @@ Please send me your official payment details.`
                         {availableMethods.map((item) => (
                           <label
                             key={item.id}
-                            className={`donate-method ${
+                            className={`donate-method donate-method--${item.id} ${
                               paymentMethod === item.id
                                 ? 'is-selected'
                                 : ''

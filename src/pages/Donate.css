@@ -6012,3 +6012,217 @@
   font-size: 13px;
   line-height: 1.45;
 }
+
+/* =========================================================
+   PAYMENT CHOICES: each one in its own brand colours.
+   The logo sits on a white tile so it always reads; the chosen
+   card fills with its colour and the name turns white.
+   ========================================================= */
+
+.donate-page .donate-method {
+  --pm-dark: #10243e;
+  --pm-main: #1768a5;
+  --pm-tint: #eef6fc;
+  --pm-band: linear-gradient(90deg, #10243e, #1768a5);
+  overflow: hidden;
+  gap: 10px;
+  min-height: 112px;
+  padding: 18px 12px 14px;
+  border: 1px solid #dfe7f1;
+  border-radius: 18px;
+  background: linear-gradient(165deg, var(--pm-tint) 0%, #fff 72%);
+  box-shadow: 0 1px 2px rgba(16, 36, 62, .05);
+}
+
+.donate-page .donate-method--card {
+  --pm-dark: #141a5c;
+  --pm-main: #2b3aa0;
+  --pm-tint: #eef0fb;
+  --pm-band: linear-gradient(90deg, #1a1f71 0%, #1a1f71 55%, #eb001b 78%, #f79e1b 100%);
+}
+
+.donate-page .donate-method--paypal {
+  --pm-dark: #003087;
+  --pm-main: #0070e0;
+  --pm-tint: #eaf4fd;
+  --pm-band: linear-gradient(90deg, #003087, #009cde);
+}
+
+.donate-page .donate-method--bank-transfer {
+  --pm-dark: #10243e;
+  --pm-main: #1768a5;
+  --pm-tint: #e8f8fa;
+  --pm-band: linear-gradient(90deg, #10243e, #1768a5 60%, #22c1d6);
+}
+
+/* Brand stripe along the top */
+.donate-page .donate-method::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: var(--pm-band);
+}
+
+/* Logo tile */
+.donate-page .donate-method .donate-brand {
+  justify-content: center;
+  min-width: 96px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(16, 36, 62, .07), 0 4px 12px rgba(16, 36, 62, .08);
+}
+
+.donate-page .donate-method .donate-brand-card strong,
+.donate-page .donate-method .donate-brand-paypal strong {
+  font-size: 19px;
+}
+
+.donate-page .donate-method .donate-brand-mc span {
+  width: 20px;
+  height: 20px;
+}
+
+.donate-page .donate-method .donate-brand-bank {
+  min-width: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: #fff;
+  background: linear-gradient(145deg, #22c1d6, #1768a5 55%, #10243e);
+}
+
+.donate-page .donate-method .donate-brand-bank svg {
+  width: 22px;
+  height: 22px;
+}
+
+.donate-page .donate-method-name {
+  color: var(--pm-dark);
+  font-size: 15px;
+  font-weight: 800;
+  transition: color .2s ease;
+}
+
+.donate-page .donate-method:hover {
+  border-color: var(--pm-main);
+  box-shadow: 0 14px 28px -10px var(--pm-main);
+}
+
+/* Chosen */
+.donate-page .donate-method.is-selected {
+  border-color: var(--pm-dark);
+  background: linear-gradient(150deg, var(--pm-main) 0%, var(--pm-dark) 100%);
+  box-shadow: 0 16px 32px -12px var(--pm-dark), inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+
+.donate-page .donate-method.is-selected .donate-method-name {
+  color: #fff;
+}
+
+.donate-page .donate-method.is-selected .donate-brand {
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .22);
+}
+
+.donate-page .donate-method.is-selected .donate-brand-bank {
+  color: #1768a5;
+  background: #fff;
+}
+
+.donate-page .donate-method-check {
+  top: 12px;
+  right: 10px;
+  width: 18px;
+  height: 18px;
+  color: #fff;
+}
+
+/* Three choices: Bank Transfer runs across the full width, icon beside
+   the name, so the grid has no empty corner */
+.donate-page .donate-methods-grid:not(.is-single) .donate-method:nth-child(3):last-child {
+  grid-column: 1 / -1;
+  grid-auto-flow: column;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  min-height: 78px;
+  padding: 16px 40px 14px;
+}
+
+@media (max-width: 380px) {
+  .donate-page .donate-method {
+    min-height: 104px;
+    padding: 16px 8px 12px;
+  }
+
+  .donate-page .donate-method .donate-brand {
+    min-width: 0;
+    padding: 0 10px;
+  }
+
+  .donate-page .donate-method .donate-brand-card strong,
+  .donate-page .donate-method .donate-brand-paypal strong {
+    font-size: 16px;
+  }
+
+  .donate-page .donate-method-name {
+    font-size: 13px;
+  }
+}
+
+.donate-page .donate-methods .donate-method .donate-brand-bank svg {
+  color: inherit;
+  stroke: currentColor;
+}
+
+.donate-page .donate-methods .donate-method .donate-method-check {
+  color: #fff;
+  stroke: currentColor;
+}
+
+.donate-page .donate-methods .donate-method.is-selected .donate-method-check {
+  opacity: 1;
+}
+
+.donate-page .donate-methods-grid:not(.is-single) .donate-method:nth-child(3):last-child .donate-method-name {
+  white-space: nowrap;
+}
+
+@media (max-width: 380px) {
+  .donate-page .donate-methods .donate-method {
+    padding: 26px 8px 12px;
+  }
+
+  .donate-page .donate-methods .donate-method .donate-brand {
+    height: 38px;
+    padding: 0 8px;
+  }
+
+  .donate-page .donate-methods .donate-method .donate-brand-card strong,
+  .donate-page .donate-methods .donate-method .donate-brand-paypal strong {
+    font-size: 15px;
+  }
+
+  .donate-page .donate-methods .donate-method .donate-brand-mc span {
+    width: 15px;
+    height: 15px;
+  }
+
+  .donate-page .donate-methods .donate-method .donate-brand-bank {
+    width: 38px;
+    padding: 0;
+  }
+
+  .donate-page .donate-methods .donate-method-check {
+    top: 8px;
+    right: 8px;
+    width: 15px;
+    height: 15px;
+  }
+
+  .donate-page .donate-methods-grid:not(.is-single) .donate-method:nth-child(3):last-child {
+    padding: 18px 16px 12px;
+  }
+}
