@@ -31,24 +31,18 @@ const configuredOrigins = (
   .filter(Boolean);
 
 const allowedOrigins = [
-  ...new Set([
-    ...defaultOrigins,
-    ...configuredOrigins,
-  ]),
+  ...new Set([...defaultOrigins, ...configuredOrigins]),
 ];
 
 console.log("Allowed frontend origins:", allowedOrigins);
 
 const corsOptions = {
   origin(origin, callback) {
-    // Allow server-to-server requests without an Origin header.
     if (!origin) {
       return callback(null, true);
     }
 
-    const normalizedOrigin = origin
-      .trim()
-      .replace(/\/+$/, "");
+    const normalizedOrigin = origin.trim().replace(/\/+$/, "");
 
     if (allowedOrigins.includes(normalizedOrigin)) {
       return callback(null, true);
@@ -56,29 +50,16 @@ const corsOptions = {
 
     console.warn("Blocked CORS origin:", normalizedOrigin);
 
-    return callback(
-      new Error("Origin not allowed by CORS.")
-    );
+    return callback(new Error("Origin not allowed by CORS."));
   },
 
-  methods: [
-    "GET",
-    "POST",
-    "PUT",
-    "PATCH",
-    "DELETE",
-    "OPTIONS",
-  ],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 
   allowedHeaders: [
     "Content-Type",
     "Authorization",
-    "X-Nylon-Signature",
-    "Paypal-Auth-Algo",
-    "Paypal-Cert-Url",
-    "Paypal-Transmission-Id",
-    "Paypal-Transmission-Sig",
-    "Paypal-Transmission-Time",
+    "X-ObPay-Signature",
+    "X-ObPay-Event",
   ],
 
   credentials: false,
@@ -91,8 +72,8 @@ app.use(cors(corsOptions));
 // REQUEST PARSING
 // ==================================================
 
-// Preserve the exact raw JSON request body.
-// Required for Nylon Pay webhook signature verification.
+// Preserve the exact raw JSON body for ObPay HMAC
+// webhook signature verification.
 
 app.use(
   express.json({
@@ -103,8 +84,6 @@ app.use(
     },
   })
 );
-
-// Support URL-encoded requests.
 
 app.use(
   express.urlencoded({
@@ -121,11 +100,7 @@ app.get("/", (req, res) => {
   return res.status(200).json({
     success: true,
     message: "THE WEB INITIATIVE LIMITED API is running.",
-
-    paymentGateways: [
-      "Nylon Pay",
-      "PayPal",
-    ],
+    paymentGateway: "ObPay",
   });
 });
 
@@ -147,10 +122,10 @@ app.get("/api/health", async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Backend and Supabase are connected.",
-
       services: {
         backend: "running",
         database: "connected",
+        payments: "ObPay configured",
       },
     });
   } catch (error) {
@@ -158,8 +133,7 @@ app.get("/api/health", async (req, res) => {
 
     return res.status(503).json({
       success: false,
-      message:
-        "Backend is running, but Supabase is not ready.",
+      message: "Backend is running, but Supabase is not ready.",
     });
   }
 });
@@ -205,7 +179,6 @@ app.use((error, req, res, next) => {
 
   return res.status(status).json({
     success: false,
-
     message:
       process.env.NODE_ENV === "production"
         ? status === 400
@@ -228,7 +201,5 @@ app.listen(PORT, () => {
     `THE WEB INITIATIVE backend running on port ${PORT}`
   );
 
-  console.log(
-    "Active payment gateways: Nylon Pay and PayPal"
-  );
+  console.log("Active payment gateway: ObPay");
 });
