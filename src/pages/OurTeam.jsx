@@ -33,21 +33,21 @@ const people = [
   },
   {
     name: 'Joakim & Birgit',
-    role: 'Board Advisory, Finance',
+    role: 'CONSULTANT, Finance',
     location: 'Germany',
     flag: 'de',
     photo: '/images/team/joakim-birgit.jpg',
   },
   {
     name: 'Robin Neitzel',
-    role: 'board advisory, partnerships',
+    role: 'ADVISORY, partnerships',
     location: 'Germany',
     flag: 'de',
     photo: '/images/team/dave.jpg',
   },
   {
     name: 'Guido Andreas Weippert',
-    role: 'board advisory, partnerships',
+    role: 'ADVISORY, partnerships',
     location: 'Germany',
     flag: 'de',
     photo: '/images/team/kwagala.jpg',
@@ -55,8 +55,8 @@ const people = [
   {
     name: '',
     role: 'board advisory',
-    location: 'Denmark',
-    flag: 'dk',
+    // location: 'Denmark',
+    // flag: 'dk',
     photo: '',
   },
 ];
