@@ -1109,7 +1109,7 @@ Please send me your official payment details.`
                       role="group"
                       aria-label="How often"
                     >
-                      {['Monthly', 'Once'].map((option) => (
+                      {['Once', 'Monthly'].map((option) => (
                         <button
                           type="button"
                           key={option}
