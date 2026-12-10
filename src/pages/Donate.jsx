@@ -481,6 +481,13 @@ export default function Donate() {
 
   const usingCustom = customAmount !== '';
 
+  // The headline follows the chosen amount box (e.g. $130 for two
+  // malnourished children), or the programme's own price otherwise
+  const headlineAmount =
+    !usingCustom && selectedOption?.programme === programmeId
+      ? selectedOption.amount
+      : programme.amount;
+
   const selectedAmount = usingCustom
     ? Number(customAmount)
     : selectedOption?.amount;
@@ -1062,11 +1069,11 @@ Please send me your official payment details.`
 
                   <p className="donate-price">
                     <span className="donate-price-number" aria-hidden="true">
-                      $<CountUp value={programme.amount} />
+                      $<CountUp value={headlineAmount} />
                     </span>
 
                     <span className="sr-only">
-                      ${programme.amount}
+                      ${headlineAmount}
                     </span>
 
                     <span> suggested gift</span>
