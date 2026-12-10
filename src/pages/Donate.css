@@ -6004,3 +6004,11 @@
   font-weight: 600;
   line-height: 1.45;
 }
+
+/* Under the payment choices when Monthly is chosen: card gifts are one-time */
+.donate-page .donate-methods-note {
+  margin: 10px 0 0;
+  color: #64758b;
+  font-size: 13px;
+  line-height: 1.45;
+}

@@ -236,9 +236,9 @@ const faqs = [
       'You can pay using Visa or Mastercard through ObPay, PayPal, or make a bank transfer to our Equity Bank account.',
   },
   {
-    question: 'Are donations one-time?',
+    question: 'Can I give every month?',
     answer:
-      'Yes. Donations made through this page are one-time gifts. No automatic recurring payments are created.',
+      'Yes. Choose Monthly and pay with PayPal: the same amount is taken automatically each month until you cancel it in your PayPal account. You can also set up a monthly standing order to our Equity Bank account. Visa / Mastercard gifts are one-time.',
   },
   {
     question: 'Can I give a different amount?',
@@ -318,8 +318,10 @@ export default function Donate() {
 
   const location = useLocation();
 
-  // Donations are one-time only.
-  const frequency = 'Once';
+  // Monthly or one-time ('Once'). Monthly gifts are paid with PayPal
+  // (automatic monthly billing) or Bank Transfer (a standing order);
+  // Visa / Mastercard through ObPay is one-time only.
+  const [frequency, setFrequency] = useState('Monthly');
 
   const [step, setStep] = useState('amount');
 
@@ -493,7 +495,19 @@ export default function Donate() {
       })}`
     : '';
 
-  const frequencyLabel = 'one-time';
+  const frequencyLabel = frequency === 'Monthly' ? 'monthly' : 'one-time';
+
+  // Visa / Mastercard is not offered for monthly gifts
+  const availableMethods =
+    frequency === 'Monthly'
+      ? paymentMethods.filter((item) => item.id !== 'card')
+      : paymentMethods;
+
+  useEffect(() => {
+    if (frequency === 'Monthly' && paymentMethod === 'card') {
+      setPaymentMethod('');
+    }
+  }, [frequency, paymentMethod]);
 
   const continueLabel = amountIsValid
     ? `Continue with ${amountLabel} ${frequencyLabel}`
@@ -527,6 +541,7 @@ export default function Donate() {
   // Give to the fundraising campaign: amount typed in, form in view
   function giveToCampaign(amount) {
     setForCampaign(true);
+    setFrequency('Once');
     setStep('amount');
     setError('');
     if (amount) setCustomAmount(String(amount));
@@ -546,6 +561,7 @@ export default function Donate() {
     if (params.get('campaign') !== campaign.id) return;
     const amount = Number(params.get('amount'));
     setForCampaign(true);
+    setFrequency('Once');
     if (Number.isFinite(amount) && amount > 0) setCustomAmount(String(amount));
   }, [location.search]);
 
@@ -699,7 +715,7 @@ Gift: ${giftLabel}
 
 Amount: ${amountLabel} USD
 
-Frequency: One-time
+Frequency: ${frequency === 'Monthly' ? 'Monthly' : 'One-time'}
 
 Preferred payment: ${method?.name || paymentMethod}
 
@@ -766,6 +782,12 @@ Please send me your official payment details.`
       return setError('Please select a valid payment method.');
     }
 
+    if (frequency === 'Monthly' && paymentMethod === 'card') {
+      return setError(
+        'Monthly gifts can be paid with PayPal or Bank Transfer. Visa / Mastercard gifts are one-time.'
+      );
+    }
+
     // Billing address is required for card payments only.
     // PayPal collects the payer's payment details on its own checkout.
 
@@ -802,9 +824,10 @@ Please send me your official payment details.`
 
         cause: causeText,
         gift: giftLabel,
-        frequency: 'one-time',
+        frequency: frequency === 'Monthly' ? 'monthly' : 'one-time',
 
-        // The backend maps "card" to ObPay and "paypal" to PayPal.
+        // The backend maps "card" to ObPay and "paypal" to PayPal
+        // (a PayPal subscription when the gift is monthly).
         paymentMethod,
 
         message: donor.message.trim(),
@@ -1084,17 +1107,36 @@ Please send me your official payment details.`
                     <div
                       className="donate-frequency"
                       role="group"
-                      aria-label="Donation frequency"
+                      aria-label="How often"
                     >
-                      <button
-                        type="button"
-                        className="is-active"
-                        aria-pressed="true"
-                        disabled
-                      >
-                        One-time donation
-                      </button>
+                      {['Monthly', 'Once'].map((option) => (
+                        <button
+                          type="button"
+                          key={option}
+                          className={frequency === option ? 'is-active' : ''}
+                          aria-pressed={frequency === option}
+                          onClick={() => setFrequency(option)}
+                        >
+                          {option === 'Once' ? 'One-time' : 'Monthly'}
+                        </button>
+                      ))}
                     </div>
+
+                    {frequency === 'Monthly' && (
+                      <div className="donate-recurring">
+                        <span className="donate-recurring-icon">
+                          <RefreshCw size={18} aria-hidden="true" />
+                        </span>
+                        <span>
+                          <strong>Monthly donation</strong>
+                          <span>
+                            Pay with PayPal and the same amount is given
+                            automatically each month until you cancel, or set
+                            up a monthly standing order by bank transfer.
+                          </span>
+                        </span>
+                      </div>
+                    )}
 
                     {forCampaign && (
                       <div className="donate-campaign-note">
@@ -1258,10 +1300,10 @@ Please send me your official payment details.`
 
                       <div
                         className={`donate-methods-grid${
-                          paymentMethods.length === 1 ? ' is-single' : ''
+                          availableMethods.length === 1 ? ' is-single' : ''
                         }`}
                       >
-                        {paymentMethods.map((item) => (
+                        {availableMethods.map((item) => (
                           <label
                             key={item.id}
                             className={`donate-method ${
@@ -1305,6 +1347,14 @@ Please send me your official payment details.`
                           </label>
                         ))}
                       </div>
+
+                      {frequency === 'Monthly' && availableMethods.length < paymentMethods.length && (
+                        <p className="donate-methods-note">
+                          Visa / Mastercard gifts are one-time. For a monthly
+                          gift, choose PayPal or Bank Transfer, or go back with
+                          Change amount and choose One-time.
+                        </p>
+                      )}
                     </fieldset>
 
                     {/* BANK TRANSFER MODAL */}

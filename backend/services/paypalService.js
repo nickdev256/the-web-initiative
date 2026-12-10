@@ -381,3 +381,269 @@ export async function verifyPaypalWebhook(
 
   return data.verification_status === "SUCCESS";
 }
+
+// ==================================================
+// MONTHLY DONATIONS (PAYPAL SUBSCRIPTIONS)
+// ==================================================
+//
+// A monthly gift is a PayPal subscription. All subscriptions use one
+// monthly billing plan; each donor's subscription sets its own price
+// (PayPal's plan override), so any amount works without a plan per amount.
+//
+// The product and plan are found by name, or created the first time they
+// are needed. To skip that lookup, set PAYPAL_MONTHLY_PLAN_ID in the
+// backend environment (the id is printed to the log when the plan is made).
+
+const MONTHLY_PRODUCT_NAME = "The Web Initiative Monthly Donation";
+const MONTHLY_PLAN_NAME = "Monthly donation (USD)";
+
+let monthlyPlanPromise = null;
+
+async function paypalApi(path, { method = "GET", body, requestId } = {}) {
+  const accessToken = await getPaypalAccessToken();
+
+  const headers = {
+    Authorization: `Bearer ${accessToken}`,
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  };
+
+  if (requestId) headers["PayPal-Request-Id"] = requestId;
+
+  const response = await timedFetch(`${PAYPAL_BASE_URL}${path}`, {
+    method,
+    headers,
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+
+  const data = await readResponse(response);
+
+  if (!response.ok) {
+    console.error("PayPal request failed:", {
+      path,
+      status: response.status,
+      details: data,
+    });
+
+    const error = new Error(`PayPal request failed (${response.status}).`);
+    error.httpStatus = response.status;
+    throw error;
+  }
+
+  return data;
+}
+
+async function findMonthlyProductId() {
+  if (process.env.PAYPAL_PRODUCT_ID) return process.env.PAYPAL_PRODUCT_ID;
+
+  for (let page = 1; page <= 10; page += 1) {
+    const data = await paypalApi(
+      `/v1/catalogs/products?page_size=20&page=${page}&total_required=true`
+    );
+
+    const match = (data.products || []).find(
+      (product) => product.name === MONTHLY_PRODUCT_NAME
+    );
+
+    if (match) return match.id;
+    if (!data.total_pages || page >= data.total_pages) break;
+  }
+
+  const product = await paypalApi("/v1/catalogs/products", {
+    method: "POST",
+    requestId: "twi-monthly-donation-product",
+    body: {
+      name: MONTHLY_PRODUCT_NAME,
+      description: "Monthly donation to The Web Initiative Ltd",
+      type: "SERVICE",
+      category: "CHARITY",
+    },
+  });
+
+  console.log("PAYPAL MONTHLY PRODUCT CREATED:", product.id);
+  return product.id;
+}
+
+async function findOrCreateMonthlyPlan() {
+  const productId = await findMonthlyProductId();
+
+  for (let page = 1; page <= 10; page += 1) {
+    const data = await paypalApi(
+      `/v1/billing/plans?product_id=${encodeURIComponent(productId)}` +
+        `&page_size=20&page=${page}&total_required=true`
+    );
+
+    const match = (data.plans || []).find(
+      (plan) => plan.name === MONTHLY_PLAN_NAME && plan.status === "ACTIVE"
+    );
+
+    if (match) return match.id;
+    if (!data.total_pages || page >= data.total_pages) break;
+  }
+
+  const plan = await paypalApi("/v1/billing/plans", {
+    method: "POST",
+    requestId: `twi-monthly-donation-plan-${productId}`,
+    body: {
+      product_id: productId,
+      name: MONTHLY_PLAN_NAME,
+      description: "Monthly donation; each donor's subscription sets the amount.",
+      status: "ACTIVE",
+      billing_cycles: [
+        {
+          frequency: { interval_unit: "MONTH", interval_count: 1 },
+          tenure_type: "REGULAR",
+          sequence: 1,
+          total_cycles: 0,
+          pricing_scheme: {
+            fixed_price: { value: "1.00", currency_code: SUPPORTED_CURRENCY },
+          },
+        },
+      ],
+      payment_preferences: {
+        auto_bill_outstanding: true,
+        setup_fee_failure_action: "CANCEL",
+        payment_failure_threshold: 3,
+      },
+    },
+  });
+
+  console.log(
+    "PAYPAL MONTHLY PLAN CREATED. Set PAYPAL_MONTHLY_PLAN_ID to skip the lookup:",
+    plan.id
+  );
+
+  return plan.id;
+}
+
+export async function getMonthlyDonationPlanId() {
+  if (process.env.PAYPAL_MONTHLY_PLAN_ID) {
+    return process.env.PAYPAL_MONTHLY_PLAN_ID;
+  }
+
+  if (!monthlyPlanPromise) {
+    monthlyPlanPromise = findOrCreateMonthlyPlan().catch((error) => {
+      monthlyPlanPromise = null;
+      throw error;
+    });
+  }
+
+  return monthlyPlanPromise;
+}
+
+// --------------------------------------------------
+// CREATE A MONTHLY SUBSCRIPTION FOR ONE DONOR
+// --------------------------------------------------
+
+export async function createPaypalSubscription(donation) {
+  if (!donation?.reference || !donation?.id) {
+    throw new Error("Donation reference or ID is missing.");
+  }
+
+  const frontendUrl = getRequiredUrl(process.env.FRONTEND_URL, "FRONTEND_URL");
+  const backendUrl = getRequiredUrl(process.env.BACKEND_URL, "BACKEND_URL");
+
+  const amount = validateAmount(donation.amount);
+  const currency = validateCurrency(donation.currency);
+  const planId = await getMonthlyDonationPlanId();
+
+  const nameParts = String(donation.donorName || "").trim().split(/\s+/);
+  const givenName = nameParts.shift() || "Donor";
+  const surname = nameParts.join(" ");
+
+  const data = await paypalApi("/v1/billing/subscriptions", {
+    method: "POST",
+    requestId: `subscription-${donation.reference}`,
+    body: {
+      plan_id: planId,
+      custom_id: String(donation.id),
+
+      // This donor's monthly amount
+      plan: {
+        billing_cycles: [
+          {
+            sequence: 1,
+            total_cycles: 0,
+            pricing_scheme: {
+              fixed_price: {
+                value: amount.toFixed(2),
+                currency_code: currency,
+              },
+            },
+          },
+        ],
+      },
+
+      subscriber: {
+        name: {
+          given_name: givenName.slice(0, 140),
+          ...(surname ? { surname: surname.slice(0, 140) } : {}),
+        },
+        ...(donation.email ? { email_address: String(donation.email) } : {}),
+      },
+
+      application_context: {
+        brand_name: "THE WEB INITIATIVE LIMITED",
+        shipping_preference: "NO_SHIPPING",
+        user_action: "SUBSCRIBE_NOW",
+        return_url: `${backendUrl}/api/payments/paypal/subscription/return`,
+        cancel_url: `${frontendUrl}/donate?payment=cancelled`,
+      },
+    },
+  });
+
+  const approvalLink = data.links?.find((link) => link.rel === "approve");
+
+  if (!data.id || !approvalLink?.href) {
+    throw new Error("PayPal did not return a valid subscription approval URL.");
+  }
+
+  const checkoutUrl = new URL(approvalLink.href);
+
+  if (checkoutUrl.protocol !== "https:") {
+    throw new Error("PayPal returned an insecure subscription URL.");
+  }
+
+  console.log("PAYPAL SUBSCRIPTION CREATED:", {
+    subscriptionId: data.id,
+    donationReference: donation.reference,
+    currency,
+    amount,
+  });
+
+  return {
+    subscriptionId: data.id,
+    checkoutUrl: checkoutUrl.toString(),
+  };
+}
+
+// --------------------------------------------------
+// READ A SUBSCRIPTION (status and last payment)
+// --------------------------------------------------
+
+export async function getPaypalSubscription(subscriptionId) {
+  const cleanId = String(subscriptionId || "").trim();
+
+  if (!cleanId) {
+    throw new Error("PayPal subscription ID is missing.");
+  }
+
+  const data = await paypalApi(
+    `/v1/billing/subscriptions/${encodeURIComponent(cleanId)}`
+  );
+
+  const lastPayment = data.billing_info?.last_payment;
+
+  return {
+    subscriptionId: data.id,
+    status: String(data.status || "").toUpperCase(),
+    donationId: data.custom_id,
+    lastPayment: lastPayment
+      ? {
+          amount: lastPayment.amount?.value,
+          currency: lastPayment.amount?.currency_code,
+          time: lastPayment.time,
+        }
+      : null,
+  };
+}

@@ -156,6 +156,18 @@ export async function createDonationCheckout(data) {
     );
   }
 
+  // One-time, or monthly (paid with PayPal; Visa / Mastercard is one-time)
+  const frequency =
+    String(data.frequency || "one-time").trim().toLowerCase() === "monthly"
+      ? "monthly"
+      : "one-time";
+
+  if (frequency === "monthly" && paymentMethod !== "paypal") {
+    throw new Error(
+      "Monthly gifts can be paid with PayPal or Bank Transfer. Visa / Mastercard gifts are one-time."
+    );
+  }
+
   const donationPayload = {
     donorName: data.donorName.trim(),
     email: data.email.trim(),
@@ -180,7 +192,7 @@ export async function createDonationCheckout(data) {
       data.cause ||
       "General donation",
 
-    frequency: "one-time",
+    frequency,
     paymentMethod,
 
     message: data.message || "",

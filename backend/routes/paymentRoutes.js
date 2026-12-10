@@ -5,6 +5,7 @@ import {
   createCheckout,
   obpayWebhook,
   paypalReturn,
+  paypalSubscriptionReturn,
   paypalWebhook,
   getDonationPaymentStatus,
 } from "../controllers/paymentController.js";
@@ -19,6 +20,9 @@ router.post("/obpay/webhook", obpayWebhook);
 
 // PayPal return after donor approval
 router.get("/paypal/return", paypalReturn);
+
+// PayPal return after donor approves a monthly subscription
+router.get("/paypal/subscription/return", paypalSubscriptionReturn);
 
 // PayPal webhook
 router.post("/paypal/webhook", paypalWebhook);

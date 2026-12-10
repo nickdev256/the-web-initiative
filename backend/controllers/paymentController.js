@@ -12,6 +12,8 @@ import {
   createPaypalOrder,
   capturePaypalOrder,
   verifyPaypalWebhook,
+  createPaypalSubscription,
+  getPaypalSubscription,
 } from "../services/paypalService.js";
 
 // ==================================================
@@ -402,6 +404,213 @@ async function processPaypalCapture(orderId) {
 }
 
 // ==================================================
+// MONTHLY PAYPAL DONATIONS (SUBSCRIPTIONS)
+// ==================================================
+//
+// The first month is recorded on the donation made at checkout. Each later
+// month PayPal sends PAYMENT.SALE.COMPLETED, and that payment is saved as a
+// new paid donation row (same donor, frequency "monthly"), keyed by the
+// PayPal sale ID so a repeated webhook never records it twice.
+
+const FIRST_PAYMENT_MARK = "First monthly payment received";
+const SALE_ID_MARK = "Sale ID:";
+
+async function findMonthlyDonation(subscriptionId) {
+  const donation = await findDonationByProviderReference(subscriptionId);
+
+  if (
+    !donation ||
+    donation.payment_method !== "paypal" ||
+    donation.frequency !== "monthly"
+  ) {
+    return null;
+  }
+
+  return donation;
+}
+
+// Checks a subscription with PayPal and records its first payment.
+async function processPaypalSubscription(subscriptionId) {
+  const cleanId = String(subscriptionId || "").trim();
+
+  if (!cleanId) {
+    throw new Error("PayPal subscription ID is required.");
+  }
+
+  const donation = await findMonthlyDonation(cleanId);
+
+  if (!donation) {
+    throw new Error("Monthly PayPal donation record was not found.");
+  }
+
+  if (donation.payment_status === "paid") {
+    return { status: "success", reference: donation.reference };
+  }
+
+  if (donation.payment_status === "failed") {
+    return { status: "failed", reference: donation.reference };
+  }
+
+  const subscription = await getPaypalSubscription(cleanId);
+
+  if (String(subscription.donationId || "") !== String(donation.id)) {
+    console.error("PayPal subscription mismatch:", {
+      donationId: donation.id,
+      returnedDonationId: subscription.donationId,
+      subscriptionId: cleanId,
+    });
+
+    throw new Error("PayPal subscription does not match this donation.");
+  }
+
+  if (["CANCELLED", "EXPIRED"].includes(subscription.status)) {
+    await markDonationFailed(
+      donation.id,
+      `PayPal monthly subscription ${subscription.status.toLowerCase()} before the first payment.`
+    );
+
+    return { status: "failed", reference: donation.reference };
+  }
+
+  const firstPayment = subscription.lastPayment;
+
+  if (
+    subscription.status === "ACTIVE" &&
+    firstPayment &&
+    amountsMatch(firstPayment.amount, donation.amount) &&
+    normalizeCurrency(firstPayment.currency) ===
+      normalizeCurrency(donation.currency)
+  ) {
+    await markDonationPaid(
+      donation.id,
+      `PayPal monthly subscription active. ${FIRST_PAYMENT_MARK} ${firstPayment.time || ""}.`.trim()
+    );
+
+    return { status: "success", reference: donation.reference };
+  }
+
+  // Approved or active, first payment not reported yet: the
+  // PAYMENT.SALE.COMPLETED webhook will record it.
+  return { status: "pending", reference: donation.reference };
+}
+
+// One completed monthly payment from a PAYMENT.SALE.COMPLETED webhook.
+async function recordMonthlyPayment(sale) {
+  const subscriptionId = String(sale.billing_agreement_id || "").trim();
+  const saleId = String(sale.id || "").trim();
+
+  if (!subscriptionId || !saleId) {
+    return { handled: false, message: "Sale is not part of a subscription." };
+  }
+
+  const donation = await findMonthlyDonation(subscriptionId);
+
+  if (!donation) {
+    return { handled: false, message: "Monthly PayPal donation record was not found." };
+  }
+
+  const state = String(sale.state || "").toLowerCase();
+  const amount = sale.amount?.total;
+  const currency = normalizeCurrency(sale.amount?.currency);
+
+  if (
+    state !== "completed" ||
+    !amountsMatch(amount, donation.amount) ||
+    currency !== normalizeCurrency(donation.currency)
+  ) {
+    console.error("PayPal monthly payment mismatch:", {
+      subscriptionId,
+      saleId,
+      state,
+      expectedAmount: donation.amount,
+      returnedAmount: amount,
+      expectedCurrency: donation.currency,
+      returnedCurrency: currency,
+    });
+
+    throw new Error("PayPal monthly payment does not match the donation.");
+  }
+
+  // Already recorded (PayPal can send the same webhook more than once)
+  if (String(donation.payment_note || "").includes(`${SALE_ID_MARK} ${saleId}`)) {
+    return { handled: true, reference: donation.reference };
+  }
+
+  const existing = await findDonationByProviderReference(saleId);
+
+  if (existing) {
+    return { handled: true, reference: existing.reference };
+  }
+
+  // First month, not yet recorded: mark the original donation paid
+  if (donation.payment_status === "pending") {
+    await markDonationPaid(
+      donation.id,
+      `PayPal monthly subscription active. ${FIRST_PAYMENT_MARK}. ${SALE_ID_MARK} ${saleId}`
+    );
+
+    return { handled: true, reference: donation.reference };
+  }
+
+  // First month already recorded from the return page (which has no sale
+  // ID): this webhook is that same payment if it is from the same day
+  const note = String(donation.payment_note || "");
+  const paidAt = Date.parse(donation.paid_at || "");
+  const saleTime = Date.parse(sale.create_time || sale.update_time || "");
+  const sameFirstPayment =
+    note.includes(FIRST_PAYMENT_MARK) &&
+    !note.includes(SALE_ID_MARK) &&
+    Number.isFinite(paidAt) &&
+    Number.isFinite(saleTime) &&
+    Math.abs(saleTime - paidAt) < 24 * 60 * 60 * 1000;
+
+  if (sameFirstPayment) {
+    const { error } = await supabase
+      .from("donations")
+      .update({ payment_note: `${note} ${SALE_ID_MARK} ${saleId}` })
+      .eq("id", donation.id);
+
+    if (error) throw error;
+
+    return { handled: true, reference: donation.reference };
+  }
+
+  // A later month: save it as its own paid donation
+  const reference = createReference();
+
+  const { error } = await supabase.from("donations").insert({
+    reference,
+    full_name: donation.full_name,
+    donor_name: donation.donor_name,
+    email: donation.email,
+    phone: donation.phone,
+    billing_address: donation.billing_address,
+    amount: donation.amount,
+    currency: donation.currency,
+    cause: donation.cause,
+    frequency: "monthly",
+    payment_method: "paypal",
+    status: "completed",
+    payment_status: "paid",
+    provider_reference: saleId,
+    payment_note:
+      `Monthly PayPal payment for subscription ${subscriptionId} ` +
+      `(first gift ${donation.reference}). ${SALE_ID_MARK} ${saleId}`,
+    paid_at: new Date().toISOString(),
+  });
+
+  if (error) throw error;
+
+  console.log("PAYPAL MONTHLY PAYMENT RECORDED:", {
+    subscriptionId,
+    saleId,
+    reference,
+  });
+
+  return { handled: true, reference };
+}
+
+// ==================================================
 // 1. CREATE DONATION CHECKOUT
 // POST /api/payments/checkout
 // ==================================================
@@ -491,10 +700,19 @@ export async function createCheckout(req, res) {
       });
     }
 
-    if (cleanFrequency !== "one-time") {
+    if (!["one-time", "monthly"].includes(cleanFrequency)) {
       return res.status(400).json({
         success: false,
-        message: "Only one-time donations are currently available.",
+        message: "Choose a one-time or monthly donation.",
+      });
+    }
+
+    // ObPay has no recurring payments: monthly gifts go through PayPal
+    if (cleanFrequency === "monthly" && cleanPaymentMethod !== "paypal") {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Monthly donations are available with PayPal or bank transfer. Visa / Mastercard donations are one-time.",
       });
     }
 
@@ -535,7 +753,7 @@ export async function createCheckout(req, res) {
         amount: Number(donationAmount.toFixed(2)),
         currency: DONATION_CURRENCY,
         cause: cleanCause,
-        frequency: "one-time",
+        frequency: cleanFrequency,
         payment_method: cleanPaymentMethod,
         status: "pending",
         payment_status: "pending",
@@ -598,6 +816,42 @@ export async function createCheckout(req, res) {
     // ----------------------------------------------
     // PAYPAL CHECKOUT
     // ----------------------------------------------
+
+    if (cleanPaymentMethod === "paypal" && cleanFrequency === "monthly") {
+      const subscription = await createPaypalSubscription({
+        id: donation.id,
+        reference,
+        donorName: cleanName,
+        email: cleanEmail,
+        amount: Number(donationAmount.toFixed(2)),
+        currency: DONATION_CURRENCY,
+        cause: cleanCause,
+      });
+
+      const { error: updateError } = await supabase
+        .from("donations")
+        .update({
+          provider_reference: subscription.subscriptionId,
+          payment_note: "PayPal monthly subscription created.",
+        })
+        .eq("id", donation.id);
+
+      if (updateError) {
+        console.error("Could not save PayPal subscription:", updateError);
+        throw new Error("Unable to save the PayPal subscription reference.");
+      }
+
+      return res.status(200).json({
+        success: true,
+        donationId: donation.id,
+        reference,
+        subscriptionId: subscription.subscriptionId,
+        checkoutUrl: subscription.checkoutUrl,
+        provider: "paypal",
+        frequency: "monthly",
+        paymentStatus: "pending",
+      });
+    }
 
     if (cleanPaymentMethod === "paypal") {
       const paypalOrder = await createPaypalOrder({
@@ -801,6 +1055,38 @@ export async function paypalReturn(req, res) {
 }
 
 // ==================================================
+// 3b. PAYPAL MONTHLY SUBSCRIPTION RETURN
+// GET /api/payments/paypal/subscription/return
+// ==================================================
+
+export async function paypalSubscriptionReturn(req, res) {
+  const subscriptionId = String(req.query.subscription_id || "").trim();
+
+  if (!subscriptionId) {
+    return res.redirect(redirectToDonation("cancelled"));
+  }
+
+  try {
+    // The redirect is not proof of payment: check with PayPal
+    const result = await processPaypalSubscription(subscriptionId);
+
+    return res.redirect(redirectToDonation(result.status, result.reference));
+  } catch (error) {
+    console.error("PayPal subscription return error:", error);
+
+    try {
+      const donation = await findMonthlyDonation(subscriptionId);
+
+      return res.redirect(
+        redirectToDonation("pending", donation?.reference || "")
+      );
+    } catch {
+      return res.redirect(redirectToDonation("pending"));
+    }
+  }
+}
+
+// ==================================================
 // 4. PAYPAL WEBHOOK
 // POST /api/payments/paypal/webhook
 // ==================================================
@@ -830,6 +1116,86 @@ export async function paypalWebhook(req, res) {
     }
 
     const eventType = String(event.event_type || "").toUpperCase();
+
+    // ----------------------------------------------
+    // MONTHLY: SUBSCRIPTION ACTIVATED
+    // ----------------------------------------------
+
+    if (eventType === "BILLING.SUBSCRIPTION.ACTIVATED") {
+      const subscriptionId = String(event.resource?.id || "").trim();
+      const donation = subscriptionId
+        ? await findMonthlyDonation(subscriptionId)
+        : null;
+
+      if (!donation) {
+        return res.status(200).json({
+          success: true,
+          message: "Subscription event received; no matching donation.",
+        });
+      }
+
+      const result = await processPaypalSubscription(subscriptionId);
+
+      return res.status(200).json({
+        success: true,
+        reference: result.reference,
+        paymentStatus: result.status,
+      });
+    }
+
+    // ----------------------------------------------
+    // MONTHLY: A MONTH'S PAYMENT COMPLETED
+    // ----------------------------------------------
+
+    if (eventType === "PAYMENT.SALE.COMPLETED") {
+      const result = await recordMonthlyPayment(event.resource || {});
+
+      return res.status(200).json({
+        success: true,
+        ...(result.reference ? { reference: result.reference } : {}),
+        message: result.handled
+          ? "Monthly payment recorded."
+          : result.message,
+      });
+    }
+
+    // ----------------------------------------------
+    // MONTHLY: SUBSCRIPTION ENDED
+    // ----------------------------------------------
+
+    if (
+      [
+        "BILLING.SUBSCRIPTION.CANCELLED",
+        "BILLING.SUBSCRIPTION.EXPIRED",
+        "BILLING.SUBSCRIPTION.SUSPENDED",
+      ].includes(eventType)
+    ) {
+      const subscriptionId = String(event.resource?.id || "").trim();
+      const donation = subscriptionId
+        ? await findMonthlyDonation(subscriptionId)
+        : null;
+
+      // Ended before its first payment: that donation never happened
+      if (donation && donation.payment_status === "pending") {
+        await markDonationFailed(
+          donation.id,
+          `PayPal monthly subscription ended before the first payment (${eventType}).`
+        );
+      }
+
+      if (donation) {
+        console.log("PAYPAL MONTHLY SUBSCRIPTION ENDED:", {
+          subscriptionId,
+          eventType,
+          reference: donation.reference,
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: "Subscription status received.",
+      });
+    }
 
     // ----------------------------------------------
     // PAYPAL ORDER APPROVED
@@ -1043,6 +1409,26 @@ export async function getDonationPaymentStatus(req, res) {
         // A temporary verification failure is not proof of failure.
         console.error(
           "ObPay status verification error:",
+          verificationError.message
+        );
+      }
+    }
+
+    if (
+      paymentStatus === "pending" &&
+      donation.payment_method === "paypal" &&
+      donation.frequency === "monthly" &&
+      donation.provider_reference
+    ) {
+      try {
+        const result = await processPaypalSubscription(
+          donation.provider_reference
+        );
+        paymentStatus = result.status;
+      } catch (verificationError) {
+        // A temporary verification failure is not proof of failure.
+        console.error(
+          "PayPal subscription status error:",
           verificationError.message
         );
       }
