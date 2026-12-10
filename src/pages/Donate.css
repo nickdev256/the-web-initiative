@@ -6139,18 +6139,6 @@
   color: #fff;
 }
 
-/* Three choices: Bank Transfer runs across the full width, icon beside
-   the name, so the grid has no empty corner */
-.donate-page .donate-methods-grid:not(.is-single) .donate-method:nth-child(3):last-child {
-  grid-column: 1 / -1;
-  grid-auto-flow: column;
-  justify-content: center;
-  align-items: center;
-  gap: 14px;
-  min-height: 78px;
-  padding: 16px 40px 14px;
-}
-
 @media (max-width: 380px) {
   .donate-page .donate-method {
     min-height: 104px;
@@ -6186,10 +6174,6 @@
   opacity: 1;
 }
 
-.donate-page .donate-methods-grid:not(.is-single) .donate-method:nth-child(3):last-child .donate-method-name {
-  white-space: nowrap;
-}
-
 @media (max-width: 380px) {
   .donate-page .donate-methods .donate-method {
     padding: 26px 8px 12px;
@@ -6221,8 +6205,9 @@
     width: 15px;
     height: 15px;
   }
+}
 
-  .donate-page .donate-methods-grid:not(.is-single) .donate-method:nth-child(3):last-child {
-    padding: 18px 16px 12px;
-  }
+/* All payment choices the same height, even when a name wraps */
+.donate-page .donate-methods-grid {
+  grid-auto-rows: 1fr;
 }
