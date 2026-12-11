@@ -16,6 +16,8 @@ import {
   getPaypalSubscription,
 } from "../services/paypalService.js";
 
+import { sendDonationMessageEmail } from "../services/emailService.js";
+
 // ==================================================
 // CONFIGURATION
 // ==================================================
@@ -226,7 +228,7 @@ async function findDonationByProviderReference(providerReference) {
 }
 
 async function markDonationPaid(id, paymentNote) {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("donations")
     .update({
       payment_status: "paid",
@@ -235,9 +237,25 @@ async function markDonationPaid(id, paymentNote) {
       paid_at: new Date().toISOString(),
     })
     .eq("id", id)
-    .eq("payment_status", "pending");
+    .eq("payment_status", "pending")
+    .select();
 
   if (error) throw error;
+
+  // Only the call that actually turned the donation from pending to paid
+  // gets a row back, so the team is emailed once per donation
+  const donation = Array.isArray(data) ? data[0] : data;
+
+  if (donation) {
+    try {
+      await sendDonationMessageEmail(donation);
+    } catch (emailError) {
+      console.error(
+        `Donation ${donation.reference || id} is paid, but the message email failed:`,
+        emailError.message
+      );
+    }
+  }
 }
 
 async function markDonationFailed(id, paymentNote) {
