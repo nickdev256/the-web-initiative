@@ -6211,3 +6211,30 @@
 .donate-page .donate-methods-grid {
   grid-auto-rows: 1fr;
 }
+
+/* Payment choices on hover: sky blue into navy blue, for every choice.
+   The ring around the chosen card is sky blue too. */
+@media (hover: hover) {
+  .donate-page .donate-methods .donate-method:hover {
+    border-color: #10243e;
+    background: linear-gradient(150deg, #38bdf8 0%, #0e6fb8 45%, #10243e 100%);
+    box-shadow: 0 16px 30px -12px rgba(16, 36, 62, .7);
+  }
+
+  .donate-page .donate-methods .donate-method:hover .donate-method-name {
+    color: #fff;
+  }
+
+  .donate-page .donate-methods .donate-method:hover .donate-brand {
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .22);
+  }
+
+  .donate-page .donate-methods .donate-method.is-selected:hover {
+    box-shadow: 0 0 0 3px #38bdf8, 0 16px 30px -12px rgba(16, 36, 62, .7);
+  }
+}
+
+.donate-page .donate-methods .donate-method:focus-within {
+  outline-color: #38bdf8;
+}
+
