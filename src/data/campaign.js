@@ -9,7 +9,7 @@ export const campaign = {
   id: 'medical-camps',
   title: 'Medical camps campaign',
   goal: 25000,
-  raised: 514.20,
+  raised: 564.20,
 
   // What the money covers, in the order given by the team
   uses: [
