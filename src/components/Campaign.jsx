@@ -133,9 +133,15 @@ function ShareButton() {
   }
 
   return (
-    <button type="button" className="campaign-btn campaign-btn-outline" onClick={share}>
-      {copied ? <Check size={18} aria-hidden="true" /> : <Share2 size={18} aria-hidden="true" />}
-      <span aria-live="polite">{copied ? 'Copied' : 'Share'}</span>
+    <button
+      type="button"
+      className={`campaign-btn campaign-btn-outline campaign-share${copied ? ' is-copied' : ''}`}
+      onClick={share}
+    >
+      <span className="campaign-share-icon" aria-hidden="true">
+        {copied ? <Check size={18} /> : <Share2 size={18} />}
+      </span>
+      <span aria-live="polite">{copied ? 'Copied! Send it to a friend' : 'Share with a friend'}</span>
     </button>
   );
 }
@@ -333,7 +339,7 @@ function Campaign({ variant = 'full', onGive }) {
 
             <p className="campaign-secure">
               <Lock size={14} aria-hidden="true" />
-              Give securely by bank transfer
+              Give securely by Visa / Mastercard, PayPal or bank transfer
             </p>
           </div>
         </article>

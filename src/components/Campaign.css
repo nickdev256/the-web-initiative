@@ -690,3 +690,68 @@
   .campaign-compact-uses { display: none; }
   :root .campaign-btn { font-size: 15.5px; }
 }
+
+/* "Share with a friend": a live button that invites sharing.
+   A soft ring pulses out every few seconds and the share icon gives a
+   small nudge; on hover it fills with the campaign blue. */
+.campaign-share {
+  position: relative;
+  border-color: color-mix(in srgb, var(--cp-blue) 45%, var(--c-white));
+  color: var(--cp-blue);
+  isolation: isolate;
+}
+
+.campaign-share::before {
+  content: '';
+  position: absolute;
+  inset: -1.5px;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--cp-blue) 45%, transparent);
+  animation: campaign-share-pulse 2.8s ease-out infinite;
+  pointer-events: none;
+}
+
+.campaign-share-icon {
+  display: inline-grid;
+  place-items: center;
+  animation: campaign-share-nudge 2.8s ease-in-out infinite;
+}
+
+.campaign-share:hover {
+  border-color: var(--cp-blue);
+  background: var(--cp-blue);
+  color: var(--c-white);
+}
+
+.campaign-share:hover::before,
+.campaign-share.is-copied::before { animation: none; }
+
+.campaign-share.is-copied {
+  border-color: #16a34a;
+  background: #16a34a;
+  color: var(--c-white);
+}
+
+@keyframes campaign-share-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--cp-blue) 40%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--cp-blue) 0%, transparent); }
+}
+
+@keyframes campaign-share-nudge {
+  0%, 62%, 100% { transform: rotate(0) scale(1); }
+  70% { transform: rotate(-14deg) scale(1.15); }
+  78% { transform: rotate(10deg) scale(1.15); }
+  86% { transform: rotate(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .campaign-share::before,
+  .campaign-share-icon { animation: none; }
+}
+
+/* Mid-size screens: the card's text column is narrow, so Donate now and
+   Share with a friend stack (Donate stays the full-width main button) */
+@media (min-width: 901px) and (max-width: 1200px) {
+  .campaign-actions { grid-template-columns: 1fr; }
+}
