@@ -16,6 +16,7 @@ import {
 import { CONTACT_EMAIL, CONTACT_PHONE } from '../config.js';
 import SiteSearch from './SiteSearch.jsx';
 import OutreachCountdown from './OutreachCountdown.jsx';
+import ChristmasHat from './ChristmasHat.jsx';
 import { playNavbarIntro } from './navbarMotion.js';
 import './Navbar.css';
 
@@ -152,6 +153,8 @@ function Navbar() {
               alt="The Web Initiative logo"
               className="navbar-logo"
             />
+            {/* Father Christmas hat on the logo (Christmas season only) */}
+            <ChristmasHat />
           </Link>
 
           <nav

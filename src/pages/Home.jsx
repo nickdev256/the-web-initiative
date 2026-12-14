@@ -22,6 +22,7 @@ import Footer from '../components/Footer.jsx';
 import { formatDateRange, getUpcomingEvents, ordinalSuffix } from '../data/events.js';
 import CountryFlag from '../components/CountryFlag.jsx';
 import Campaign from '../components/Campaign.jsx';
+import ChristmasStars from '../components/ChristmasStars.jsx';
 import './Home.css';
 import { responsiveImage } from '../utils/responsiveImage.js';
 
@@ -474,6 +475,9 @@ function Home() {
       </main>
 
       <Footer />
+
+      {/* Falling Christmas stars (only shown 1st December to 6th January) */}
+      <ChristmasStars />
     </>
   );
 }
