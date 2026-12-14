@@ -75,22 +75,25 @@
 }
 
 .home-hero-slide-elder {
-  background-image: url('/images/camps/nurse-with-baby.jpg');
   background-position: center 30%;
   animation-delay: 4.5s;
 }
 
 .home-hero-slide-screening {
-  background-image: url('/images/camps/arm-measurement-check.jpg');
   background-position: center 6%;
   animation-delay: 10.5s;
 }
 
 .home-hero-slide-lab {
-  background-image: url('/images/camps/elder-consultation.jpg');
   background-position: center 14%;
   animation-delay: 16.5s;
 }
+
+/* The other three photos only download once the page has loaded, so the
+   first photo and the text appear sooner (Home.jsx adds "is-loaded") */
+.home-hero-slides.is-loaded .home-hero-slide-elder { background-image: url('/images/camps/nurse-with-baby.jpg'); }
+.home-hero-slides.is-loaded .home-hero-slide-screening { background-image: url('/images/camps/arm-measurement-check.jpg'); }
+.home-hero-slides.is-loaded .home-hero-slide-lab { background-image: url('/images/camps/elder-consultation.jpg'); }
 
 /* Percentages are of the 24s loop: fade in over 1.5s, show until 6s,
    fade out by 7.5s while the next photo fades in */

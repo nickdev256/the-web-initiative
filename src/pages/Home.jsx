@@ -1,4 +1,5 @@
 
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Play,
@@ -25,6 +26,7 @@ import Campaign from '../components/Campaign.jsx';
 import ChristmasStars from '../components/ChristmasStars.jsx';
 import './Home.css';
 import { responsiveImage } from '../utils/responsiveImage.js';
+import { usePauseOffscreen, whenPageLoaded } from '../utils/usePauseOffscreen.js';
 
 // The three health issues named in the hero, shown in "Who we are".
 const healthPriorities = [
@@ -96,6 +98,13 @@ const focusAreas = [
 function Home() {
   const upcomingEvents = getUpcomingEvents();
 
+  // Slideshow: photos 2-4 wait for the page to load, and the loop pauses
+  // while the hero is scrolled out of view
+  const slidesRef = useRef(null);
+  const [slidesLoaded, setSlidesLoaded] = useState(false);
+  usePauseOffscreen(slidesRef);
+  useEffect(() => whenPageLoaded(() => setSlidesLoaded(true)), []);
+
   return (
     <>
       <Navbar /> 
@@ -106,7 +115,8 @@ function Home() {
           <section className="home-hero">
             {/* Four camp photos that crossfade and slowly zoom out */}
             <div
-              className="home-hero-slides"
+              ref={slidesRef}
+              className={`home-hero-slides${slidesLoaded ? ' is-loaded' : ''}`}
               role="img"
               aria-label="Photos from our medical camps: a volunteer nurse holding a baby, a volunteer listening to an elderly woman, a clinician checking a woman's arm, and a lab worker preparing a blood sample"
             >

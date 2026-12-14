@@ -751,7 +751,18 @@ html.lenis {
   html .mc-hero-slide-one { background-image: url('/images/sm/outdoor-consultation.jpg'); }
   html .mc-hero-slide-two { background-image: url('/images/sm/camps/elder-consultation.jpg'); }
   html .home-hero-slide-nurse { background-image: url('/images/sm/camps/lab-blood-sample.jpg'); }
-  html .home-hero-slide-elder { background-image: url('/images/sm/camps/nurse-with-baby.jpg'); }
-  html .home-hero-slide-screening { background-image: url('/images/sm/camps/arm-measurement-check.jpg'); }
-  html .home-hero-slide-lab { background-image: url('/images/sm/camps/elder-consultation.jpg'); }
+  html .home-hero-slides.is-loaded .home-hero-slide-elder { background-image: url('/images/sm/camps/nurse-with-baby.jpg'); }
+  html .home-hero-slides.is-loaded .home-hero-slide-screening { background-image: url('/images/sm/camps/arm-measurement-check.jpg'); }
+  html .home-hero-slides.is-loaded .home-hero-slide-lab { background-image: url('/images/sm/camps/elder-consultation.jpg'); }
+}
+
+/* Looping animations pause while their section is scrolled out of view
+   (utils/usePauseOffscreen.js), so phones only animate what is on screen */
+[data-offscreen],
+[data-offscreen] *,
+[data-offscreen] *::before,
+[data-offscreen] *::after,
+[data-offscreen]::before,
+[data-offscreen]::after {
+  animation-play-state: paused !important;
 }

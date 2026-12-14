@@ -707,7 +707,9 @@
   inset: -1.5px;
   z-index: -1;
   border-radius: inherit;
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--cp-blue) 45%, transparent);
+  /* A ring that grows and fades (transform + opacity only, so it is smooth on phones) */
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cp-blue) 45%, transparent);
+  opacity: 0;
   animation: campaign-share-pulse 2.8s ease-out infinite;
   pointer-events: none;
 }
@@ -734,8 +736,8 @@
 }
 
 @keyframes campaign-share-pulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--cp-blue) 40%, transparent); }
-  70%, 100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--cp-blue) 0%, transparent); }
+  0% { transform: scale(1); opacity: 1; }
+  70%, 100% { transform: scale(1.1, 1.45); opacity: 0; }
 }
 
 @keyframes campaign-share-nudge {

@@ -153,12 +153,25 @@
 
 /* The seconds box glows gently with every tick */
 .outreach-countdown-time > .is-seconds {
+  position: relative;
+}
+
+/* The ring fades with opacity only, which the graphics chip handles
+   without redrawing the bar every frame */
+.outreach-countdown-time > .is-seconds::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-cyan) 55%, transparent);
+  opacity: 0;
   animation: outreach-second 1s ease-out infinite;
+  pointer-events: none;
 }
 
 @keyframes outreach-second {
-  0% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-cyan) 55%, transparent); }
-  100% { box-shadow: inset 0 0 0 1px transparent; }
+  0% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 .outreach-countdown-short {
@@ -207,25 +220,33 @@
 }
 
 .outreach-live-dot {
+  position: relative;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: #25d366;
-  box-shadow: 0 0 0 0 rgb(37 211 102 / 0.6);
+}
+
+.outreach-live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgb(37 211 102 / 0.6);
   animation: outreach-pulse 1.8s ease-out infinite;
 }
 
 @keyframes outreach-pulse {
-  70% { box-shadow: 0 0 0 7px rgb(37 211 102 / 0); }
-  100% { box-shadow: 0 0 0 0 rgb(37 211 102 / 0); }
+  0% { transform: scale(1); opacity: 1; }
+  70%, 100% { transform: scale(2.75); opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .outreach-live-dot,
+  .outreach-live-dot::after,
   .outreach-countdown::after,
   .outreach-countdown > svg:first-child,
   .outreach-digit,
-  .outreach-countdown-time > .is-seconds {
+  .outreach-countdown-time > .is-seconds::after {
     animation: none;
   }
 }
@@ -510,6 +531,8 @@
 
 .navbar-donate {
   animation: donate-ripple 4.5s ease-out infinite;
+  /* Own layer: the ripple redraws only the button, not the frosted bar */
+  will-change: transform;
 }
 
 /* Shine that sweeps across the button */
@@ -521,7 +544,7 @@
   width: 45%;
   background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--c-white) 45%, transparent), transparent);
   content: "";
-  transform: skewX(-20deg);
+  transform: translateX(0) skewX(-20deg);
   animation: donate-shine 4.5s ease-in-out infinite;
   pointer-events: none;
 }
@@ -574,8 +597,8 @@
 
 /* The shine crosses just after the heartbeat */
 @keyframes donate-shine {
-  0%, 30% { left: -60%; }
-  55%, 100% { left: 130%; }
+  0%, 30% { transform: translateX(0) skewX(-20deg); }
+  55%, 100% { transform: translateX(422%) skewX(-20deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {

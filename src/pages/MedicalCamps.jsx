@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -16,6 +17,7 @@ import Navbar from '../components/Navbar.jsx';
 import Footer from '../components/Footer.jsx';
 import './MedicalCamps.css';
 import { responsiveImage } from '../utils/responsiveImage.js';
+import { usePauseOffscreen } from '../utils/usePauseOffscreen.js';
 import { formatDateRange, getNextCampEvent } from '../data/events.js';
 import CountryFlag from '../components/CountryFlag.jsx';
 
@@ -98,6 +100,10 @@ const steps = [
 ];
 
 function MedicalCamps() {
+  // The hero slideshow pauses while scrolled out of view
+  const slideshowRef = useRef(null);
+  usePauseOffscreen(slideshowRef);
+
   // Next dates for each camp, from src/data/events.js
   const nextDates = Object.fromEntries(
     camps.map((camp) => [camp.id, getNextCampEvent(camp.id)])
@@ -110,7 +116,7 @@ function MedicalCamps() {
       <main className="medical-camps-page">
         {/* HERO */}
         <section className="mc-hero">
-          <div className="mc-hero-slideshow" aria-hidden="true">
+          <div className="mc-hero-slideshow" ref={slideshowRef} aria-hidden="true">
             <div className="mc-hero-slide mc-hero-slide-one" />
             <div className="mc-hero-slide mc-hero-slide-two" />
           </div>

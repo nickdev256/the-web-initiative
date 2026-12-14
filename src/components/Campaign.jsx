@@ -27,6 +27,7 @@ import {
 import { formatDateRange, getUpcomingEvents } from '../data/events.js';
 import CountryFlag from './CountryFlag.jsx';
 import { responsiveImage } from '../utils/responsiveImage.js';
+import { usePauseOffscreen } from '../utils/usePauseOffscreen.js';
 import { startCampaignMotion } from './campaignMotion.js';
 import './Campaign.css';
 
@@ -196,6 +197,8 @@ function Progress({ raised, dark = false }) {
 
 function Campaign({ variant = 'full', onGive }) {
   const rootRef = useRef(null);
+  // Looping glows and pulses pause while the section is out of view
+  usePauseOffscreen(rootRef);
   const camps = nextCamps();
   const { raised } = campaign;
 
