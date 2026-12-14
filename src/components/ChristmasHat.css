@@ -1,21 +1,21 @@
 /* Father Christmas hat on the navbar logo (ChristmasHat.jsx).
-   Sized and placed as a share of the logo, so it stays on the globe
+   Sized and placed as a share of the logo, so it stays on the B of WEB
    whatever size the logo is (computer, scrolled, phone). */
 .navbar-brand { position: relative; }
 
 .xmas-hat {
   position: absolute;
-  left: 9%;
-  top: -16%;
-  width: 34%;
+  left: 76%;
+  top: -9%;
+  width: 35%;
   pointer-events: none;
-  transform: rotate(-18deg);
+  transform: rotate(14deg);
   filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.18));
 }
 
 .xmas-hat svg {
   display: block;
-  width: 100%;
+  width: 90%;
   height: auto;
   overflow: visible;
 }

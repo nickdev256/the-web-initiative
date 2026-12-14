@@ -13,6 +13,8 @@
   --nav-sky: var(--c-sky);
   --nav-line: var(--c-sky);
   --nav-gradient: linear-gradient(120deg, var(--c-blue) 0%, var(--c-blue-bright) 55%, var(--c-blue-bright) 100%);
+  /* Pale white bar (a touch softer than the pure white page) */
+  --nav-bg: #f5f8fb;
 
   position: sticky;
   top: 0;
@@ -258,14 +260,26 @@
 
 .site-header.is-scrolled .navbar-topbar {
   grid-template-rows: 0fr;
+  /* The thin band left above the bar becomes frosted glass, so the page
+     blurs behind it instead of showing through */
+  background: color-mix(in srgb, var(--nav-bg) 72%, transparent);
+  -webkit-backdrop-filter: saturate(170%) blur(14px);
+  backdrop-filter: saturate(170%) blur(14px);
+}
+
+.site-header.is-scrolled .navbar-topbar-inner {
   opacity: 0;
+}
+
+.navbar-topbar-inner {
+  transition: opacity 0.3s ease;
 }
 
 /* Main bar */
 
 .navbar-main {
   position: relative;
-  background: var(--c-white);
+  background: var(--nav-bg);
   box-shadow: 0 1px 0 var(--nav-line);
   transition: box-shadow 0.3s ease, background 0.3s ease;
 }
@@ -770,7 +784,7 @@
    would trap the fixed-position mobile drawer inside the bar */
 @media (min-width: 1101px) {
   .site-header.is-scrolled .navbar-main {
-    background: color-mix(in srgb, var(--c-white) 88%, transparent);
+    background: color-mix(in srgb, var(--nav-bg) 88%, transparent);
     -webkit-backdrop-filter: saturate(170%) blur(14px);
     backdrop-filter: saturate(170%) blur(14px);
   }

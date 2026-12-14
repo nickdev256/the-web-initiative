@@ -3,7 +3,7 @@ import { gsap } from 'gsap';
 import { isChristmasSeason } from '../utils/season.js';
 import './ChristmasHat.css';
 
-// A Father Christmas hat that sits on the globe in the navbar logo during the
+// A Father Christmas hat that sits on the B of WEB in the navbar logo during the
 // Christmas season (see utils/season.js). Its bobble swings gently (GSAP);
 // visitors who ask for less motion see it still.
 
@@ -19,7 +19,7 @@ function ChristmasHat() {
     const ctx = gsap.context(() => {
       // The whole hat sways a little, as if worn
       gsap.to(hat, {
-        rotation: -12,
+        rotation: 6,
         duration: 1.8,
         ease: 'sine.inOut',
         yoyo: true,
