@@ -126,7 +126,9 @@ const amountOptions = [
 // --------------------------------------------------
 
 const CARD_PAYMENTS_ENABLED = true;
-const PAYPAL_PAYMENTS_ENABLED = true;
+// PayPal is switched off until the organisation has a PayPal account.
+// Set this to true to bring PayPal (and its wording) back everywhere.
+const PAYPAL_PAYMENTS_ENABLED = false;
 
 const paymentMethods = [
   ...(CARD_PAYMENTS_ENABLED
@@ -212,7 +214,9 @@ const givingSteps = [
   {
     icon: LockKeyhole,
     title: 'Pay your way',
-    text: 'Enter your donor details and complete your gift using Visa, Mastercard, PayPal or Bank Transfer.',
+    text: PAYPAL_PAYMENTS_ENABLED
+      ? 'Enter your donor details and complete your gift using Visa, Mastercard, PayPal or Bank Transfer.'
+      : 'Enter your donor details and complete your gift using Visa, Mastercard or Bank Transfer.',
   },
   {
     icon: Pill,
@@ -228,18 +232,21 @@ const givingSteps = [
 const faqs = [
   {
     question: 'How do I pay?',
-    answer:
-      'Choose your gift, enter your donor details and select Visa or Mastercard to continue to the secure ObPay checkout. You can also choose PayPal to complete your donation through PayPal, or choose Bank Transfer to view our Equity Bank account details.',
+    answer: PAYPAL_PAYMENTS_ENABLED
+      ? 'Choose your gift, enter your donor details and select Visa or Mastercard to continue to the secure ObPay checkout. You can also choose PayPal to complete your donation through PayPal, or choose Bank Transfer to view our Equity Bank account details.'
+      : 'Choose your gift, enter your donor details and select Visa or Mastercard to continue to the secure ObPay checkout, or choose Bank Transfer to view our Equity Bank account details.',
   },
   {
     question: 'Which payment methods are available?',
-    answer:
-      'You can pay using Visa or Mastercard through ObPay, PayPal, or make a bank transfer to our Equity Bank account.',
+    answer: PAYPAL_PAYMENTS_ENABLED
+      ? 'You can pay using Visa or Mastercard through ObPay, PayPal, or make a bank transfer to our Equity Bank account.'
+      : 'You can pay using Visa or Mastercard through ObPay, or make a bank transfer to our Equity Bank account.',
   },
   {
     question: 'Can I give every month?',
-    answer:
-      'Yes. Choose Monthly and pay with PayPal: the same amount is taken automatically each month until you cancel it in your PayPal account. You can also set up a monthly standing order to our Equity Bank account. Visa / Mastercard gifts are one-time.',
+    answer: PAYPAL_PAYMENTS_ENABLED
+      ? 'Yes. Choose Monthly and pay with PayPal: the same amount is taken automatically each month until you cancel it in your PayPal account. You can also set up a monthly standing order to our Equity Bank account. Visa / Mastercard gifts are one-time.'
+      : 'Yes. Choose Monthly and set up a monthly standing order to our Equity Bank account. Visa / Mastercard gifts are one-time.',
   },
   {
     question: 'Can I give a different amount?',
@@ -777,7 +784,9 @@ Please send me your official payment details.`
 
     if (!paymentMethod) {
       return setError(
-        'Please choose how you would like to pay: Visa / Mastercard, PayPal or Bank Transfer.'
+        PAYPAL_PAYMENTS_ENABLED
+          ? 'Please choose how you would like to pay: Visa / Mastercard, PayPal or Bank Transfer.'
+          : 'Please choose how you would like to pay: Visa / Mastercard or Bank Transfer.'
       );
     }
 
@@ -798,7 +807,9 @@ Please send me your official payment details.`
 
     if (frequency === 'Monthly' && paymentMethod === 'card') {
       return setError(
-        'Monthly gifts can be paid with PayPal or Bank Transfer. Visa / Mastercard gifts are one-time.'
+        PAYPAL_PAYMENTS_ENABLED
+          ? 'Monthly gifts can be paid with PayPal or Bank Transfer. Visa / Mastercard gifts are one-time.'
+          : 'Monthly gifts can be paid by Bank Transfer. Visa / Mastercard gifts are one-time.'
       );
     }
 
@@ -1144,9 +1155,9 @@ Please send me your official payment details.`
                         <span>
                           <strong>Monthly donation</strong>
                           <span>
-                            Pay with PayPal and the same amount is given
-                            automatically each month until you cancel, or set
-                            up a monthly standing order by bank transfer.
+                            {PAYPAL_PAYMENTS_ENABLED
+                              ? 'Pay with PayPal and the same amount is given automatically each month until you cancel, or set up a monthly standing order by bank transfer.'
+                              : 'Set up a monthly standing order by bank transfer to our Equity Bank account.'}
                           </span>
                         </span>
                       </div>
@@ -1364,9 +1375,9 @@ Please send me your official payment details.`
 
                       {frequency === 'Monthly' && availableMethods.length < paymentMethods.length && (
                         <p className="donate-methods-note">
-                          Visa / Mastercard gifts are one-time. For a monthly
-                          gift, choose PayPal or Bank Transfer, or go back with
-                          Change amount and choose One-time.
+                          {PAYPAL_PAYMENTS_ENABLED
+                            ? 'Visa / Mastercard gifts are one-time. For a monthly gift, choose PayPal or Bank Transfer, or go back with Change amount and choose One-time.'
+                            : 'Visa / Mastercard gifts are one-time. For a monthly gift, choose Bank Transfer, or go back with Change amount and choose One-time.'}
                         </p>
                       )}
                     </fieldset>
@@ -1873,9 +1884,11 @@ Please send me your official payment details.`
                 <p className="donate-widget-foot">
                   <LockKeyhole size={16} aria-hidden="true" />
 
-                  {CARD_PAYMENTS_ENABLED || PAYPAL_PAYMENTS_ENABLED
+                  {CARD_PAYMENTS_ENABLED && PAYPAL_PAYMENTS_ENABLED
                     ? 'Visa and Mastercard through ObPay, PayPal, and Bank Transfer options are available.'
-                    : 'Give securely by Bank Transfer to our Equity Bank account.'}
+                    : CARD_PAYMENTS_ENABLED
+                      ? 'Visa and Mastercard through ObPay, and Bank Transfer options are available.'
+                      : 'Give securely by Bank Transfer to our Equity Bank account.'}
                 </p>
               </div>
             </div>

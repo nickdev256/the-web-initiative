@@ -342,7 +342,7 @@ function Campaign({ variant = 'full', onGive }) {
 
             <p className="campaign-secure">
               <Lock size={14} aria-hidden="true" />
-              Give securely by Visa / Mastercard, PayPal or bank transfer
+              Give securely by Visa / Mastercard or bank transfer
             </p>
           </div>
         </article>
