@@ -1,4 +1,5 @@
-/* Christmas stars over the Home page (ChristmasStars.jsx).
+/* Christmas stars, snowflakes, presents and trees over the Home page
+   (ChristmasStars.jsx).
    A see-through layer above the page and below the navbar; nothing in it
    can be clicked, so the page underneath works as usual. */
 .xmas-stars {
@@ -39,12 +40,44 @@
 }
 
 /* Every few stars is white-silver for variety */
-.xmas-star:nth-child(3n) svg {
+.xmas-star.is-star:nth-child(3n) svg {
   fill: #fffdf3;
   filter:
     drop-shadow(0 0 3px rgb(255 255 255 / 0.95))
     drop-shadow(0 0 9px rgb(139 226 238 / 0.6));
 }
+
+/* Snowflakes: white, with a soft blue edge so they show on white sections too */
+.xmas-star.is-snow svg {
+  fill: none;
+  stroke: #ffffff;
+  filter:
+    drop-shadow(0 0 1px rgb(60 120 170 / 0.55))
+    drop-shadow(0 0 5px rgb(139 226 238 / 0.7));
+}
+
+/* Presents: red box, gold ribbon (every other one green with a red ribbon) */
+.xmas-star.is-gift svg,
+.xmas-star.is-tree svg {
+  fill: none;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.25));
+}
+.xmas-gift-box,
+.xmas-gift-lid { fill: #e23a3a; }
+.xmas-gift-lid { filter: brightness(1.08); }
+.xmas-gift-ribbon { fill: #f7c948; }
+.xmas-gift-bow { fill: none; stroke: #f7c948; stroke-width: 1.8; stroke-linecap: round; }
+.xmas-star.is-gift:nth-child(even) .xmas-gift-box,
+.xmas-star.is-gift:nth-child(even) .xmas-gift-lid { fill: #1f9d55; }
+.xmas-star.is-gift:nth-child(even) .xmas-gift-ribbon { fill: #e23a3a; }
+.xmas-star.is-gift:nth-child(even) .xmas-gift-bow { stroke: #e23a3a; }
+
+/* Christmas trees: green with a gold star and little baubles */
+.xmas-tree-leaves { fill: #1f9d55; }
+.xmas-tree-trunk { fill: #8a5a2b; }
+.xmas-tree-star { fill: #f7c948; }
+.xmas-tree-ball { fill: #ff4d4d; }
+.xmas-tree-ball.is-gold { fill: #ffd84d; }
 
 /* Shooting star: a bright head with a fading tail */
 .xmas-shooting {

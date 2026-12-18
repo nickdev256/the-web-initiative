@@ -1,0 +1,54 @@
+/* Christmas lights hanging under the navbar (ChristmasLights.jsx).
+   They hang just below the header so they show on every page and stay
+   in view when the page is scrolled. Nothing in it can be clicked. */
+.xmas-lights {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  display: flex;
+  height: 30px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.xmas-bulb {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 30px;
+  overflow: visible;
+}
+
+.xmas-wire {
+  fill: none;
+  stroke: #1f3b2c;
+  stroke-width: 1.6;
+}
+
+.xmas-bulb-cap { fill: #55606b; }
+.xmas-bulb-shine { fill: rgb(255 255 255 / 0.75); }
+
+.xmas-bulb-glow,
+.xmas-bulb-glass { will-change: opacity; }
+
+.xmas-bulb-glow { opacity: 0.45; }
+
+.xmas-bulb.is-red   .xmas-bulb-glass,
+.xmas-bulb.is-red   .xmas-bulb-glow { fill: #ff3b3b; }
+.xmas-bulb.is-gold  .xmas-bulb-glass,
+.xmas-bulb.is-gold  .xmas-bulb-glow { fill: #ffc531; }
+.xmas-bulb.is-green .xmas-bulb-glass,
+.xmas-bulb.is-green .xmas-bulb-glow { fill: #2fd36b; }
+.xmas-bulb.is-blue  .xmas-bulb-glass,
+.xmas-bulb.is-blue  .xmas-bulb-glow { fill: #3aa8ff; }
+.xmas-bulb.is-pink  .xmas-bulb-glass,
+.xmas-bulb.is-pink  .xmas-bulb-glow { fill: #ff5fc1; }
+
+/* The glow is a soft halo round the bulb */
+.xmas-bulb-glow { filter: blur(3px); }
+
+/* Smaller lights on phones */
+@media (max-width: 759px) {
+  .xmas-lights { height: 24px; }
+  .xmas-bulb { flex-basis: 44px; width: 44px; height: 24px; }
+}

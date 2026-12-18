@@ -17,6 +17,7 @@ import { CONTACT_EMAIL, CONTACT_PHONE } from '../config.js';
 import SiteSearch from './SiteSearch.jsx';
 import OutreachCountdown from './OutreachCountdown.jsx';
 import ChristmasHat from './ChristmasHat.jsx';
+import ChristmasLights from './ChristmasLights.jsx';
 import { playNavbarIntro } from './navbarMotion.js';
 import './Navbar.css';
 
@@ -336,6 +337,9 @@ function Navbar() {
           </div>
         </div>
       </div>
+
+      {/* Christmas lights hanging under the navbar (Christmas season only) */}
+      {!menuOpen && <ChristmasLights />}
 
       {menuOpen && (
         <button
