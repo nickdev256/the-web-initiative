@@ -125,9 +125,9 @@ const amountOptions = [
 // PAYMENT METHODS
 // --------------------------------------------------
 
-// Visa / Mastercard (ObPay) is switched off for now; only Bank Transfer is
-// offered. Set this to true to bring card payments (and their wording) back.
-const CARD_PAYMENTS_ENABLED = false;
+// Visa / Mastercard through ObPay. Set this to false to switch card payments
+// (and their wording) off, leaving Bank Transfer only.
+const CARD_PAYMENTS_ENABLED = true;
 // PayPal is switched off until the organisation has a PayPal account.
 // Set this to true to bring PayPal (and its wording) back everywhere.
 const PAYPAL_PAYMENTS_ENABLED = false;
